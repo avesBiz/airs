@@ -381,8 +381,8 @@
           <div class="col">
             <div class="kpis">
               <div class="panel kpi"><div class="ic" style="background:#2563eb"><svg class="i"><use href="#i-doc"/></svg></div><div><div class="lb">오늘 문서 처리</div><div class="v" id="kpiDocs">1,248<small>건</small></div><div class="d" id="kpiDocsD">전일 대비 <span class="up">▲ 12.4%</span></div></div></div>
-              <div class="panel kpi"><div class="ic" style="background:#22a06b"><svg class="i"><use href="#i-factory"/></svg></div><div><div class="lb">오늘 생산량</div><div class="v">12,430<small>EA</small></div><div class="d">전일 대비 <span class="up">▲ 8.2%</span></div></div></div>
-              <div class="panel kpi"><div class="ic" style="background:#f59e0b"><svg class="i"><use href="#i-warn"/></svg></div><div><div class="lb">불량률</div><div class="v">3.2<small>%</small></div><div class="d">전일 대비 <span class="down">▲ 0.7%</span></div></div></div>
+              <div class="panel kpi"><div class="ic" style="background:#22a06b"><svg class="i"><use href="#i-factory"/></svg></div><div><div class="lb" id="kpiProdLb">오늘 생산량</div><div class="v" id="kpiProd">12,430<small>EA</small></div><div class="d" id="kpiProdD">전일 대비 <span class="up">▲ 8.2%</span></div></div></div>
+              <div class="panel kpi"><div class="ic" style="background:#f59e0b"><svg class="i"><use href="#i-warn"/></svg></div><div><div class="lb">불량률</div><div class="v" id="kpiDef">3.2<small>%</small></div><div class="d" id="kpiDefD">전일 대비 <span class="down">▲ 0.7%</span></div></div></div>
               <div class="panel kpi"><div class="ic" style="background:#7c3aed"><svg class="i"><use href="#i-truck"/></svg></div><div><div class="lb">납기 준수율</div><div class="v">98.4<small>%</small></div><div class="d">전일 대비 <span class="up">▲ 1.3%</span></div></div></div>
             </div>
 
@@ -411,18 +411,18 @@
               </div>
 
               <div class="panel">
-                <header><h2>생산 현황</h2><span class="link">오늘</span></header>
+                <header><h2>생산 현황</h2><span class="link" id="prodAsOf">오늘</span></header>
                 <div class="hint" style="margin:0 0 8px">제품별 생산량 (EA)</div>
-                <div class="bars">
+                <div class="bars" id="prodBars">
                   <div class="bar"><span>A-100</span><div class="t"><i style="width:87%;background:#2563eb"></i></div><b>5,240</b></div>
                   <div class="bar"><span>B-200</span><div class="t"><i style="width:63%;background:#22a06b"></i></div><b>3,820</b></div>
                   <div class="bar"><span>C-300</span><div class="t"><i style="width:40%;background:#f59e0b"></i></div><b>2,410</b></div>
                   <div class="bar"><span>D-400</span><div class="t"><i style="width:16%;background:#7c3aed"></i></div><b>980</b></div>
                 </div>
                 <div class="stats3">
-                  <div><div class="lb">가동률</div><div class="v">87.4<small>%</small></div><div class="d">전일 대비 <span class="up">▲ 2.1%</span></div></div>
-                  <div><div class="lb">계획 대비 생산</div><div class="v">102.3<small>%</small></div><div class="d">전일 대비 <span class="up">▲ 5.4%</span></div></div>
-                  <div><div class="lb">누적 생산량</div><div class="v">245,320<small>EA</small></div><div class="d">전일 대비 <span class="up">▲ 9.8%</span></div></div>
+                  <div><div class="lb">가동률</div><div class="v" id="stOee">87.4<small>%</small></div><div class="d" id="stOeeD">전일 대비 <span class="up">▲ 2.1%</span></div></div>
+                  <div><div class="lb">C/T 달성율</div><div class="v" id="stAch">102.3<small>%</small></div><div class="d" id="stAchD">전일 대비 <span class="up">▲ 5.4%</span></div></div>
+                  <div><div class="lb" id="stCumLb">누적 생산량</div><div class="v" id="stCum">245,320<small>EA</small></div><div class="d" id="stCumD">전일 대비 <span class="up">▲ 9.8%</span></div></div>
                 </div>
               </div>
             </div>
@@ -1863,6 +1863,56 @@ refreshTemplateSelect();
   $('#rtCsv').addEventListener('click', () => exportRows('csv'));
   $('#rtJson').addEventListener('click', () => exportRows('json'));
   render();
+})();
+</script>
+<script>
+'use strict';
+/* ============ 대시보드: 생산 지표 (n8n 웹훅 → 엑셀 집계) ============ */
+(function () {
+  // 프록시(Worker)의 /production 경로를 호출합니다. 프록시 주소가 없으면 설정 화면의 주소를 쓰고, 둘 다 없으면 예시 값 그대로 보여 줍니다.
+  const PRODUCTION_URL = endpointOf('/production');
+  if (!PRODUCTION_URL) return;
+  const COLORS = ['#2563eb', '#22a06b', '#f59e0b', '#7c3aed', '#ef4444', '#0ea5e9'];
+  const $id = (id) => document.getElementById(id);
+  const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
+  const one = (n) => (Math.round((Number(n) || 0) * 10) / 10).toFixed(1);
+  function setVal(id, text, unit) { const n = $id(id); n.textContent = text; const u = document.createElement('small'); u.textContent = unit; n.append(u); }
+  // good: 값이 커지는 게 좋은 지표인지 (불량률은 false), pp: %p 차이로 표시할지
+  function setDelta(id, cur, prev, good, pp) {
+    const n = $id(id); n.replaceChildren('전일 대비 ');
+    const sp = document.createElement('span');
+    if (prev === null || prev === undefined || (!pp && !prev)) { sp.textContent = '비교 데이터 없음'; n.append(sp); return; }
+    const diff = pp ? cur - prev : (cur - prev) / prev * 100;
+    sp.className = (diff >= 0) === good ? 'up' : 'down';
+    sp.textContent = (diff >= 0 ? '▲ ' : '▼ ') + Math.abs(diff).toFixed(1) + (pp ? '%p' : '%');
+    n.append(sp);
+  }
+  function render(d) {
+    const t = d.today, p = d.prev, md = d.asOf.slice(5).replace('-', '/');
+    const isToday = d.asOf === new Date().toLocaleDateString('sv-SE');
+    $id('kpiProdLb').textContent = isToday ? '오늘 생산량' : md + ' 생산량';
+    $id('prodAsOf').textContent = isToday ? '오늘' : md + ' 기준';
+    setVal('kpiProd', fmt(t.qty), 'EA');          setDelta('kpiProdD', t.qty, p && p.qty, true, false);
+    setVal('kpiDef', one(t.defectRate), '%');     setDelta('kpiDefD', t.defectRate, p && p.defectRate, false, true);
+    setVal('stOee', one(t.oee), '%');             setDelta('stOeeD', t.oee, p && p.oee, true, true);
+    setVal('stAch', one(t.ach), '%');             setDelta('stAchD', t.ach, p && p.ach, true, true);
+    setVal('stCum', fmt(d.month.qty), 'EA');
+    $id('stCumLb').textContent = d.asOf.slice(5, 7).replace(/^0/, '') + '월 누적 생산량';
+    $id('stCumD').textContent = d.month.days + '일 누적';
+    const max = Math.max(1, ...t.byProject.map((x) => x.qty));
+    const box = $id('prodBars'); box.replaceChildren();
+    t.byProject.slice(0, 6).forEach((x, i) => {
+      const bar = document.createElement('div'); bar.className = 'bar';
+      const nm = document.createElement('span'); nm.textContent = x.name;
+      const tr = document.createElement('div'); tr.className = 't';
+      const fill = document.createElement('i'); fill.style.width = Math.max(2, x.qty / max * 100) + '%'; fill.style.background = COLORS[i % COLORS.length]; tr.append(fill);
+      const b = document.createElement('b'); b.textContent = fmt(x.qty);
+      bar.append(nm, tr, b); box.append(bar);
+    });
+  }
+  fetch(PRODUCTION_URL).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((d) => { if (!d || d.ok === false) throw new Error((d && d.error) || 'no data'); render(d); })
+    .catch(() => { const t = document.getElementById('toast'); t.textContent = '생산 지표를 불러오지 못해 예시 값을 보여 줍니다.'; t.hidden = false; setTimeout(() => { t.hidden = true; }, 2600); });
 })();
 </script>
 </body>
