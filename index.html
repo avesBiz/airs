@@ -1344,7 +1344,7 @@ refreshTemplateSelect();
       const td = document.createElement('td'); const tag = document.createElement('span');
       const ok = r.status === 'ok'; tag.className = 'tag ' + (ok ? 'ok' : 'wait'); tag.textContent = ok ? '완료' : '오류'; td.append(tag); tr.append(td); body.append(tr);
     });
-    document.getElementById('sampleNote').textContent = '문서 처리 건수와 최근 처리 문서는 실제 n8n 기록입니다. 나머지 수치는 예시 데이터입니다. (오늘 ' + fmt(d.ok) + '건 완료 / ' + fmt(d.error) + '건 오류)';
+    document.getElementById('sampleNote').textContent = '문서 처리 건수와 최근 처리 문서는 실제 처리 기록입니다. 나머지 수치는 예시 데이터입니다. (오늘 ' + fmt(d.ok) + '건 완료 / ' + fmt(d.error) + '건 오류)';
   }
   async function loadStats(force) {
     const url = (typeof endpointOf === 'function') ? endpointOf('/stats') : '';
