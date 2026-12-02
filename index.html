@@ -1910,7 +1910,7 @@ refreshTemplateSelect();
       bar.append(nm, tr, b); box.append(bar);
     });
   }
-  fetch(PRODUCTION_URL).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  fetch(PRODUCTION_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => { if (!d || d.ok === false) throw new Error((d && d.error) || 'no data'); render(d); })
     .catch(() => { const t = document.getElementById('toast'); t.textContent = '생산 지표를 불러오지 못해 예시 값을 보여 줍니다.'; t.hidden = false; setTimeout(() => { t.hidden = true; }, 2600); });
 })();
