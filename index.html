@@ -150,7 +150,9 @@
   .al b { font-size: 13px; display: flex; justify-content: space-between; gap: 8px; }
   .al b span { font-weight: 400; color: var(--muted); font-size: 12px; }
   .al p { font-size: 12.5px; color: var(--muted); }
-  .chat { display: grid; gap: 10px; }
+  .chat { display: grid; gap: 10px; max-height: 320px; overflow-y: auto; align-content: start; }
+  .msg { white-space: pre-wrap; word-break: break-word; }
+  .msg.ai.pending { color: var(--muted); }
   .msg { max-width: 88%; padding: 9px 12px; border-radius: 12px; font-size: 13px; }
   .msg.me { background: var(--primary-soft); justify-self: end; }
   .msg.ai { background: #f3f5f9; justify-self: start; }
@@ -164,6 +166,14 @@
   .quick2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
   .quick2 button { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: #f6f8fc; border-radius: 10px; padding: 10px; font-size: 13px; }
   .quick2 button:hover { background: #edf1f9; }
+  .ph { color: var(--muted); }
+  .sbadge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #eef0f4; color: #4b5567; font-size: 11px; font-weight: 600; vertical-align: middle; letter-spacing: 0; }
+  .skel { display: block; height: 14px; border-radius: 6px; background: linear-gradient(90deg, #eceff4 25%, #f6f7fa 37%, #eceff4 63%); background-size: 400% 100%; animation: skel 1.4s ease infinite; }
+  .bar .t i.skel { height: 100%; }
+  .bar b.skel { justify-self: end; }
+  @keyframes skel { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+  @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+  .loadfail { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid #f0b4b4; background: var(--bad-soft); border-radius: 10px; font-size: 13px; }
   .sample-note { background: var(--primary-soft); border: 1px solid #cfdcfb; color: #23407f; border-radius: 10px; padding: 8px 14px; font-size: 13px; margin-bottom: 16px; }
 
   /* ---------- 생산일보 체험 (기존 기능) ---------- */
@@ -376,19 +386,19 @@
           <div><h1>AIRS 제조기업 AI 운영센터</h1><p>기업의 문서와 데이터를 AI로 연결하여 업무를 자동화합니다.</p></div>
           <div class="datebox" id="today"><span></span><svg class="i" style="width:17px;height:17px"><use href="#i-cal"/></svg></div>
         </div>
-        <div class="sample-note" id="sampleNote">이 화면의 수치는 예시 데이터입니다. 실제로 동작하는 기능은 <b>생산관리 &gt; 생산일보 AI 읽기</b>와 <b>영업관리 &gt; 반품 송장 AI 읽기</b>입니다.</div>
+        <div class="sample-note" id="sampleNote">'예시' 배지가 붙은 항목은 예시 데이터입니다. 나머지는 실제 데이터이며, 불러오는 동안에는 '—'로 표시됩니다.</div>
         <div class="dash">
           <div class="col">
             <div class="kpis">
-              <div class="panel kpi"><div class="ic" style="background:#2563eb"><svg class="i"><use href="#i-doc"/></svg></div><div><div class="lb">오늘 문서 처리</div><div class="v" id="kpiDocs">1,248<small>건</small></div><div class="d" id="kpiDocsD">전일 대비 <span class="up">▲ 12.4%</span></div></div></div>
-              <div class="panel kpi"><div class="ic" style="background:#22a06b"><svg class="i"><use href="#i-factory"/></svg></div><div><div class="lb" id="kpiProdLb">오늘 생산량</div><div class="v" id="kpiProd">12,430<small>EA</small></div><div class="d" id="kpiProdD">전일 대비 <span class="up">▲ 8.2%</span></div></div></div>
-              <div class="panel kpi"><div class="ic" style="background:#f59e0b"><svg class="i"><use href="#i-warn"/></svg></div><div><div class="lb">불량률</div><div class="v" id="kpiDef">3.2<small>%</small></div><div class="d" id="kpiDefD">전일 대비 <span class="down">▲ 0.7%</span></div></div></div>
-              <div class="panel kpi"><div class="ic" style="background:#7c3aed"><svg class="i"><use href="#i-truck"/></svg></div><div><div class="lb">납기 준수율</div><div class="v">98.4<small>%</small></div><div class="d">전일 대비 <span class="up">▲ 1.3%</span></div></div></div>
+              <div class="panel kpi"><div class="ic" style="background:#2563eb"><svg class="i"><use href="#i-doc"/></svg></div><div><div class="lb">오늘 문서 처리</div><div class="v ph" id="kpiDocs">—<small>건</small></div><div class="d" id="kpiDocsD">불러오는 중...</div></div></div>
+              <div class="panel kpi"><div class="ic" style="background:#22a06b"><svg class="i"><use href="#i-factory"/></svg></div><div><div class="lb" id="kpiProdLb">오늘 생산량</div><div class="v ph" id="kpiProd">—<small>EA</small></div><div class="d" id="kpiProdD">불러오는 중...</div></div></div>
+              <div class="panel kpi"><div class="ic" style="background:#f59e0b"><svg class="i"><use href="#i-warn"/></svg></div><div><div class="lb">불량률</div><div class="v ph" id="kpiDef">—<small>%</small></div><div class="d" id="kpiDefD">불러오는 중...</div></div></div>
+              <div class="panel kpi"><div class="ic" style="background:#7c3aed"><svg class="i"><use href="#i-truck"/></svg></div><div><div class="lb">납기 준수율 <span class="sbadge">예시</span></div><div class="v">98.4<small>%</small></div><div class="d">전일 대비 <span class="up">▲ 1.3%</span></div></div></div>
             </div>
 
             <div class="two">
               <div class="panel">
-                <header><h2>AI 이상징후 분석</h2></header>
+                <header><h2>AI 이상징후 분석 <span class="sbadge">예시</span></h2></header>
                 <div class="alert-banner"><svg class="i"><use href="#i-warn"/></svg><div><b>A제품 불량률</b>이 지난주 대비 <b>27% 증가</b>했습니다.<p>3호 설비에서 불량이 집중 발생하고 있습니다.</p></div></div>
                 <div class="anom">
                   <div>
@@ -411,18 +421,18 @@
               </div>
 
               <div class="panel">
-                <header><h2>생산 현황</h2><span class="link" id="prodAsOf">오늘</span></header>
+                <header><h2>생산 현황</h2><span class="link" id="prodAsOf">불러오는 중...</span></header>
                 <div class="hint" style="margin:0 0 8px">제품별 생산량 (EA)</div>
                 <div class="bars" id="prodBars">
-                  <div class="bar"><span>A-100</span><div class="t"><i style="width:87%;background:#2563eb"></i></div><b>5,240</b></div>
-                  <div class="bar"><span>B-200</span><div class="t"><i style="width:63%;background:#22a06b"></i></div><b>3,820</b></div>
-                  <div class="bar"><span>C-300</span><div class="t"><i style="width:40%;background:#f59e0b"></i></div><b>2,410</b></div>
-                  <div class="bar"><span>D-400</span><div class="t"><i style="width:16%;background:#7c3aed"></i></div><b>980</b></div>
+                  <div class="bar"><span class="skel" style="width:44px"></span><div class="t"><i class="skel" style="width:80%"></i></div><b class="skel" style="width:38px"></b></div>
+                  <div class="bar"><span class="skel" style="width:44px"></span><div class="t"><i class="skel" style="width:62%"></i></div><b class="skel" style="width:38px"></b></div>
+                  <div class="bar"><span class="skel" style="width:44px"></span><div class="t"><i class="skel" style="width:45%"></i></div><b class="skel" style="width:38px"></b></div>
+                  <div class="bar"><span class="skel" style="width:44px"></span><div class="t"><i class="skel" style="width:24%"></i></div><b class="skel" style="width:38px"></b></div>
                 </div>
                 <div class="stats3">
-                  <div><div class="lb">가동률</div><div class="v" id="stOee">87.4<small>%</small></div><div class="d" id="stOeeD">전일 대비 <span class="up">▲ 2.1%</span></div></div>
-                  <div><div class="lb">C/T 달성율</div><div class="v" id="stAch">102.3<small>%</small></div><div class="d" id="stAchD">전일 대비 <span class="up">▲ 5.4%</span></div></div>
-                  <div><div class="lb" id="stCumLb">누적 생산량</div><div class="v" id="stCum">245,320<small>EA</small></div><div class="d" id="stCumD">전일 대비 <span class="up">▲ 9.8%</span></div></div>
+                  <div><div class="lb">가동률</div><div class="v ph" id="stOee">—<small>%</small></div><div class="d" id="stOeeD">불러오는 중...</div></div>
+                  <div><div class="lb">C/T 달성율</div><div class="v ph" id="stAch">—<small>%</small></div><div class="d" id="stAchD">불러오는 중...</div></div>
+                  <div><div class="lb" id="stCumLb">누적 생산량</div><div class="v ph" id="stCum">—<small>EA</small></div><div class="d" id="stCumD">불러오는 중...</div></div>
                 </div>
               </div>
             </div>
@@ -433,15 +443,11 @@
                 <div style="overflow-x:auto"><table class="dt">
                   <thead id="recentHead"><tr><th>문서명</th><th>처리건수</th><th>AI 처리율</th><th>상태</th></tr></thead>
                   <tbody id="recentBody">
-                    <tr><td><span class="nm"><i style="background:#ef6a6a" title="생산관리"></i><a data-go="prod-report">생산일보_예시1</a></span></td><td>320</td><td>97.8%</td><td><span class="tag ok">완료</span></td></tr>
-                    <tr><td><span class="nm"><i style="background:#4fb97a" title="영업관리"></i>주문현황_예시</span></td><td>182</td><td>99.1%</td><td><span class="tag ok">완료</span></td></tr>
-                    <tr><td><span class="nm"><i style="background:#f5b13d" title="물류관리"></i>거래명세서_예시</span></td><td>421</td><td>98.6%</td><td><span class="tag ok">완료</span></td></tr>
-                    <tr><td><span class="nm"><i style="background:#f5b13d" title="물류관리"></i>발주서_예시</span></td><td>145</td><td>96.4%</td><td><span class="tag wait">검토중</span></td></tr>
-                    <tr><td><span class="nm"><i style="background:#f5b13d" title="물류관리"></i>출하서_예시</span></td><td>180</td><td>98.3%</td><td><span class="tag ok">완료</span></td></tr>
+                    <tr><td colspan="4" class="hint" style="padding:14px 6px">불러오는 중...</td></tr>
                   </tbody></table></div>
               </div>
               <div class="panel">
-                <header><h2>AI Agent 상태</h2><span class="link">예시</span></header>
+                <header><h2>AI Agent 상태 <span class="sbadge">예시</span></h2></header>
                 <div class="agents">
                   <div class="agent"><div class="ic" style="background:#22a06b"><svg class="i"><use href="#i-bot"/></svg></div><div class="tx"><b>생산 이상징후 Agent</b><small>생산/불량 데이터 실시간 분석</small></div><button class="sw" aria-pressed="true" aria-label="생산 이상징후 Agent">ON</button></div>
                   <div class="agent"><div class="ic" style="background:#2563eb"><svg class="i"><use href="#i-doc"/></svg></div><div class="tx"><b>문서 처리 Agent</b><small>이메일/팩스 문서 자동 수집 및 처리</small></div><button class="sw" aria-pressed="true" aria-label="문서 처리 Agent">ON</button></div>
@@ -454,7 +460,7 @@
 
           <aside class="col rail">
             <div class="panel">
-              <header><h2>알림</h2><span class="link">전체보기 ›</span></header>
+              <header><h2>알림 <span class="sbadge">예시</span></h2></header>
               <div class="alerts">
                 <div class="al"><div class="ic" style="background:var(--bad-soft);color:var(--bad)"><svg class="i"><use href="#i-warn"/></svg></div><div><b>A-100 제품 불량률 이상<span>10:15</span></b><p>3호 설비에서 불량이 집중 발생했습니다.</p></div></div>
                 <div class="al"><div class="ic" style="background:var(--warn-soft);color:#b45309"><svg class="i"><use href="#i-bell"/></svg></div><div><b>납기 위험 주문 3건<span>09:32</span></b><p>출하 예정일을 확인해 주세요.</p></div></div>
@@ -464,8 +470,7 @@
             <div class="panel">
               <header><h2>AI Chat</h2><span class="link" style="color:var(--primary)">새 대화</span></header>
               <div class="chat" id="chatLog">
-                <div class="msg me">이번 달 불량률 높은 제품 5개 보여줘</div>
-                <div class="msg ai">분석했습니다. 이번 달 불량률이 높은 제품 TOP 5는 다음과 같습니다.<br>1. A-100 4.8%<br>2. C-210 4.2%<br>3. B-330 3.9%</div>
+                <div class="msg ai">안녕하세요. 생산 실적 엑셀 데이터를 분석해 드립니다. 예: "이번 달 불량률이 가장 높은 날은?", "프로젝트별 가동율 비교해줘"</div>
               </div>
               <form class="chat-in" id="chatForm"><input type="text" id="chatIn" placeholder="메시지를 입력하세요..." autocomplete="off"><button class="send" aria-label="보내기"><svg class="i" style="width:17px;height:17px"><use href="#i-send"/></svg></button></form>
             </div>
@@ -1296,14 +1301,34 @@ refreshTemplateSelect();
   const d = new Date();
   document.querySelector('#today span').textContent = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
-  document.getElementById('chatForm').addEventListener('submit', (e) => {
+  /* ---- AI Chat: 엑셀 데이터를 AI가 분석해 답합니다 (프록시 /chat) ---- */
+  const chatHist = []; let chatBusy = false;
+  document.getElementById('chatForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (chatBusy) return;
     const inp = document.getElementById('chatIn'); const v = inp.value.trim();
     if (!v) return;
     const log = document.getElementById('chatLog');
     const me = document.createElement('div'); me.className = 'msg me'; me.textContent = v;
-    const ai = document.createElement('div'); ai.className = 'msg ai'; ai.textContent = 'AI Chat은 아직 준비 중입니다. 생산일보 AI 읽기를 먼저 사용해 보세요.';
-    log.append(me, ai); inp.value = '';
+    const ai = document.createElement('div'); ai.className = 'msg ai pending'; ai.textContent = '분석 중입니다...';
+    log.append(me, ai); log.scrollTop = log.scrollHeight; inp.value = '';
+    const url = (typeof endpointOf === 'function') ? endpointOf('/chat') : '';
+    if (!url) { ai.classList.remove('pending'); ai.textContent = 'AI Chat 연결 주소가 설정되지 않았습니다.'; return; }
+    chatBusy = true; const btn = document.querySelector('#chatForm .send'); btn.disabled = true;
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 90000);
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (typeof PROXY_BASE !== 'undefined' && !PROXY_BASE && CFG.hname && CFG.hval) headers[CFG.hname] = CFG.hval;
+      const res = await fetch(url, { method: 'POST', headers, signal: ctl.signal, body: JSON.stringify({ message: v, history: chatHist.slice(-6) }) });
+      let data = null; try { data = await res.json(); } catch (err) { /* JSON이 아닌 응답 */ }
+      if (!res.ok || !data || data.ok === false || !data.answer) throw new Error((data && (data.error || data.message)) || '답변을 받지 못했습니다 (' + res.status + ')');
+      const answer = String(data.answer).trim();
+      ai.classList.remove('pending'); ai.textContent = answer;
+      chatHist.push({ role: 'user', text: v }, { role: 'ai', text: answer });
+    } catch (err) {
+      ai.classList.remove('pending');
+      ai.textContent = err.name === 'AbortError' ? '시간이 너무 오래 걸려 중단했습니다. 잠시 뒤 다시 시도해 주세요.' : '답변을 가져오지 못했습니다. ' + (err instanceof TypeError ? '네트워크를 확인해 주세요.' : err.message);
+    } finally { clearTimeout(timer); chatBusy = false; btn.disabled = false; log.scrollTop = log.scrollHeight; }
   });
 
   /* ---- 대시보드 실제 집계 (/stats 주소가 설정된 경우에만) ---- */
@@ -1313,7 +1338,7 @@ refreshTemplateSelect();
   function renderStats(d) {
     const today = Number(d.today) || 0, y = Number(d.yesterday) || 0;
     const v = document.getElementById('kpiDocs');
-    v.textContent = fmt(today); const u = document.createElement('small'); u.textContent = '건'; v.append(u);
+    v.className = 'v'; v.textContent = fmt(today); const u = document.createElement('small'); u.textContent = '건'; v.append(u);
     const dd = document.getElementById('kpiDocsD'); dd.replaceChildren('전일 대비 ');
     const sp = document.createElement('span');
     if (y > 0) { const pct = ((today - y) / y) * 100; sp.className = pct >= 0 ? 'up' : 'down'; sp.textContent = (pct >= 0 ? '▲ ' : '▼ ') + Math.abs(pct).toFixed(1) + '%'; }
@@ -1344,12 +1369,20 @@ refreshTemplateSelect();
       const td = document.createElement('td'); const tag = document.createElement('span');
       const ok = r.status === 'ok'; tag.className = 'tag ' + (ok ? 'ok' : 'wait'); tag.textContent = ok ? '완료' : '오류'; td.append(tag); tr.append(td); body.append(tr);
     });
-    document.getElementById('sampleNote').textContent = '문서 처리 건수와 최근 처리 문서는 실제 처리 기록입니다. 나머지 수치는 예시 데이터입니다. (오늘 ' + fmt(d.ok) + '건 완료 / ' + fmt(d.error) + '건 오류)';
+    document.getElementById('sampleNote').textContent = '\'예시\' 배지가 붙은 항목은 예시 데이터입니다. 나머지는 실제 데이터입니다. (문서 처리 오늘 ' + fmt(d.ok) + '건 완료 / ' + fmt(d.error) + '건 오류)';
+  }
+  function statsFail(msg) {
+    const v = document.getElementById('kpiDocs'); v.className = 'v ph'; v.textContent = '—'; const u = document.createElement('small'); u.textContent = '건'; v.append(u);
+    document.getElementById('kpiDocsD').textContent = '불러오지 못했습니다';
+    const body = document.getElementById('recentBody'); body.replaceChildren();
+    const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 5; td.className = 'hint'; td.style.padding = '14px 6px'; td.textContent = msg + ' 오른쪽 위 \'새로고침\'을 눌러 다시 시도해 주세요.'; tr.append(td); body.append(tr);
+    document.getElementById('statsRefresh').hidden = false;
   }
   async function loadStats(force) {
     const url = (typeof endpointOf === 'function') ? endpointOf('/stats') : '';
     const btn = document.getElementById('statsRefresh');
-    if (!url || statsBusy) return;
+    if (!url) { statsFail('연결 주소가 설정되지 않았습니다.'); return; }
+    if (statsBusy) return;
     btn.hidden = false;
     const cached = store.get('demo_stats', null);
     if (!force && cached && Date.now() - cached.at < STATS_TTL) { renderStats(cached.data); return; }
@@ -1363,7 +1396,7 @@ refreshTemplateSelect();
       store.set('demo_stats', { at: Date.now(), data });
       renderStats(data);
     } catch (e) {
-      toast('집계를 불러오지 못해 예시 값을 보여 줍니다.');
+      statsFail('문서 처리 기록을 불러오지 못했습니다.');
     } finally { statsBusy = false; btn.textContent = '새로고침'; }
   }
   document.getElementById('statsRefresh').addEventListener('click', () => loadStats(true));
@@ -1871,12 +1904,11 @@ refreshTemplateSelect();
 (function () {
   // 프록시(Worker)의 /production 경로를 호출합니다. 프록시 주소가 없으면 설정 화면의 주소를 쓰고, 둘 다 없으면 예시 값 그대로 보여 줍니다.
   const PRODUCTION_URL = endpointOf('/production');
-  if (!PRODUCTION_URL) return;
   const COLORS = ['#2563eb', '#22a06b', '#f59e0b', '#7c3aed', '#ef4444', '#0ea5e9'];
   const $id = (id) => document.getElementById(id);
   const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
   const one = (n) => (Math.round((Number(n) || 0) * 10) / 10).toFixed(1);
-  function setVal(id, text, unit) { const n = $id(id); n.textContent = text; const u = document.createElement('small'); u.textContent = unit; n.append(u); }
+  function setVal(id, text, unit) { const n = $id(id); n.className = 'v'; n.textContent = text; const u = document.createElement('small'); u.textContent = unit; n.append(u); }
   // good: 값이 커지는 게 좋은 지표인지 (불량률은 false), pp: %p 차이로 표시할지
   function setDelta(id, cur, prev, good, pp) {
     const n = $id(id); n.replaceChildren('전일 대비 ');
@@ -1910,9 +1942,38 @@ refreshTemplateSelect();
       bar.append(nm, tr, b); box.append(bar);
     });
   }
-  fetch(PRODUCTION_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((d) => { if (!d || d.ok === false) throw new Error((d && d.error) || 'no data'); render(d); })
-    .catch(() => { const t = document.getElementById('toast'); t.textContent = '생산 지표를 불러오지 못해 예시 값을 보여 줍니다.'; t.hidden = false; setTimeout(() => { t.hidden = true; }, 2600); });
+  const UNITS = { kpiProd: 'EA', kpiDef: '%', stOee: '%', stAch: '%', stCum: 'EA' };
+  const DELTAS = ['kpiProdD', 'kpiDefD', 'stOeeD', 'stAchD', 'stCumD'];
+  function placeholders(msg) {
+    Object.entries(UNITS).forEach(([id, u]) => { const n = $id(id); n.className = 'v ph'; n.textContent = '—'; const sm = document.createElement('small'); sm.textContent = u; n.append(sm); });
+    DELTAS.forEach((id) => { $id(id).textContent = msg; });
+  }
+  function fail(msg) {
+    placeholders('불러오지 못했습니다');
+    $id('prodAsOf').textContent = '불러오기 실패';
+    const box = $id('prodBars'); box.replaceChildren();
+    const w = document.createElement('div'); w.className = 'loadfail';
+    const t = document.createElement('span'); t.textContent = msg;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small plain'; b.textContent = '다시 시도'; b.addEventListener('click', load);
+    w.append(t, b); box.append(w);
+  }
+  function load() {
+    placeholders('불러오는 중...');
+    $id('prodAsOf').textContent = '불러오는 중...';
+    const box = $id('prodBars'); box.replaceChildren();
+    [80, 62, 45, 24].forEach((w) => {
+      const bar = document.createElement('div'); bar.className = 'bar';
+      const nm = document.createElement('span'); nm.className = 'skel'; nm.style.width = '44px';
+      const tr = document.createElement('div'); tr.className = 't'; const fill = document.createElement('i'); fill.className = 'skel'; fill.style.width = w + '%'; tr.append(fill);
+      const b = document.createElement('b'); b.className = 'skel'; b.style.width = '38px';
+      bar.append(nm, tr, b); box.append(bar);
+    });
+    if (!PRODUCTION_URL) { fail('생산 데이터 연결 주소가 설정되지 않았습니다.'); return; }
+    fetch(PRODUCTION_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((d) => { if (!d || d.ok === false) throw new Error((d && d.error) || 'no data'); render(d); })
+      .catch(() => fail('생산 데이터를 불러오지 못했습니다.'));
+  }
+  load();
 })();
 </script>
 </body>
