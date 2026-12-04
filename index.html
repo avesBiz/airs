@@ -158,10 +158,15 @@
   .msg.ai { background: #f3f5f9; justify-self: start; }
   .chat.big { max-height: none; height: calc(100vh - 330px); min-height: 320px; padding: 4px 2px; }
   .chat.big .msg { font-size: 14px; max-width: 80%; }
-  .chat-wrap { display: grid; grid-template-columns: 230px 1fr; gap: 14px; align-items: start; }
+  .chat-wrap { display: grid; grid-template-columns: var(--convw, 230px) 12px minmax(0, 1fr); gap: 0; align-items: start; }
+  .chat-wrap > .panel { min-width: 0; }
+  .splitter { align-self: stretch; min-height: 200px; cursor: col-resize; position: relative; touch-action: none; outline: none; }
+  .splitter::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--line); transition: background .15s; }
+  .splitter:hover::before, .splitter:focus-visible::before, .splitter.drag::before { background: var(--primary); }
+  body.resizing { cursor: col-resize; user-select: none; }
   .conv-side { display: grid; gap: 8px; align-content: start; }
-  .conv-list { display: grid; gap: 4px; max-height: calc(100vh - 360px); min-height: 120px; overflow-y: auto; align-content: start; }
-  .conv-item { display: flex; align-items: center; gap: 4px; border-radius: 9px; border: 1px solid transparent; }
+  .conv-list { display: grid; gap: 4px; max-height: calc(100vh - 360px); min-height: 120px; overflow-x: hidden; overflow-y: auto; align-content: start; grid-template-columns: minmax(0, 1fr); }
+  .conv-item { min-width: 0; display: flex; align-items: center; gap: 4px; border-radius: 9px; border: 1px solid transparent; }
   .conv-item:hover { background: #f3f5f9; }
   .conv-item.on { background: var(--primary-soft); border-color: #cddcff; }
   .conv-item .ct { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; padding: 8px 10px; font-size: 13px; color: #2b3445; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
@@ -169,7 +174,7 @@
   .conv-item:hover .cd, .conv-item.on .cd { visibility: visible; }
   .conv-item .cd:hover { color: var(--bad); }
   .conv-empty { font-size: 12.5px; color: var(--muted); padding: 6px 4px; }
-  @media (max-width: 760px) { .chat-wrap { grid-template-columns: 1fr; } .conv-list { max-height: 140px; } .chat.big { height: 50vh; } }
+  @media (max-width: 760px) { .chat-wrap { grid-template-columns: minmax(0, 1fr); gap: 12px; } .splitter { display: none; } .conv-list { max-height: 140px; } .chat.big { height: 50vh; } }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .chips button { border: 1px solid var(--line); background: #f7f8fb; border-radius: 16px; padding: 6px 12px; font-size: 12.5px; color: #3b4556; cursor: pointer; }
   .chips button:hover { background: var(--primary-soft); color: var(--primary); }
@@ -679,6 +684,7 @@
             <div class="conv-list" id="convList"></div>
             <p class="hint" style="margin:0">대화 기록은 이 브라우저에만 저장됩니다.</p>
           </aside>
+          <div class="splitter" id="convSplit" role="separator" aria-orientation="vertical" aria-label="목록 너비 조절 (좌우 방향키, 더블클릭으로 초기화)" tabindex="0"></div>
           <section class="panel">
             <div class="chips">
               <button type="button" data-ask="오늘 생산량과 불량률 알려줘">오늘 생산량과 불량률</button>
@@ -1419,6 +1425,37 @@ refreshTemplateSelect();
     const c = activeConv(); if (c && pendingIds.has(c.id)) return;
     inp.value = ''; chatSend(v);
   }));
+  /* 목록 너비 조절: 드래그/방향키, 더블클릭으로 초기화. 너비는 이 브라우저에 저장 */
+  (function () {
+    const wrap = document.querySelector('.chat-wrap'), bar = document.getElementById('convSplit');
+    const MIN = 160, DEF = 230, KEY = 'airs.chat.convw';
+    const maxW = () => (wrap.clientWidth > 0 ? Math.max(MIN, Math.min(520, wrap.clientWidth - 12 - 280)) : 520);   // 화면이 숨겨져 있으면(너비 0) 상한만 적용
+    const clamp = (n) => Math.round(Math.max(MIN, Math.min(maxW(), n)));
+    const apply = (n, save) => { const w = clamp(n); wrap.style.setProperty('--convw', w + 'px'); bar.setAttribute('aria-valuenow', w); if (save) { try { localStorage.setItem(KEY, String(w)); } catch (e) { /* 저장소 사용 불가 */ } } return w; };
+    let init = DEF; try { const v = Number(localStorage.getItem(KEY)); if (v) init = v; } catch (e) { /* 무시 */ }
+    bar.setAttribute('aria-valuemin', MIN); apply(init, false);
+    let startX = 0, startW = 0;
+    bar.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); startX = e.clientX; startW = wrap.firstElementChild.getBoundingClientRect().width;
+      bar.setPointerCapture(e.pointerId); bar.classList.add('drag'); document.body.classList.add('resizing');
+    });
+    bar.addEventListener('pointermove', (e) => { if (bar.classList.contains('drag')) apply(startW + e.clientX - startX, false); });
+    const end = (e) => {
+      if (!bar.classList.contains('drag')) return;
+      bar.classList.remove('drag'); document.body.classList.remove('resizing');
+      try { bar.releasePointerCapture(e.pointerId); } catch (err) { /* 이미 해제됨 */ }
+      apply(wrap.firstElementChild.getBoundingClientRect().width || DEF, true);
+    };
+    bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+    bar.addEventListener('dblclick', () => apply(DEF, true));
+    bar.addEventListener('keydown', (e) => {
+      const cur = Number(bar.getAttribute('aria-valuenow')) || DEF;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); apply(cur - 20, true); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); apply(cur + 20, true); }
+      else if (e.key === 'Home') { e.preventDefault(); apply(DEF, true); }
+    });
+    window.addEventListener('resize', () => apply(Number(bar.getAttribute('aria-valuenow')) || DEF, false));
+  })();
   $$('.chatNew').forEach((b) => b.addEventListener('click', () => { newConv(); }));
   $$('[data-ask]').forEach((b) => b.addEventListener('click', () => chatSend(b.dataset.ask)));
   document.getElementById('convList').addEventListener('click', (e) => {
