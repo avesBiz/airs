@@ -156,6 +156,11 @@
   .msg { max-width: 88%; padding: 9px 12px; border-radius: 12px; font-size: 13px; }
   .msg.me { background: var(--primary-soft); justify-self: end; }
   .msg.ai { background: #f3f5f9; justify-self: start; }
+  .chat.big { max-height: none; height: calc(100vh - 330px); min-height: 320px; padding: 4px 2px; }
+  .chat.big .msg { font-size: 14px; max-width: 80%; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .chips button { border: 1px solid var(--line); background: #f7f8fb; border-radius: 16px; padding: 6px 12px; font-size: 12.5px; color: #3b4556; cursor: pointer; }
+  .chips button:hover { background: var(--primary-soft); color: var(--primary); }
   .chat-in { display: flex; gap: 8px; margin-top: 10px; }
   .chat-in input { flex: 1; padding: 9px 12px; border: 1px solid var(--line); border-radius: 20px; font: inherit; background: #f7f8fb; }
   .send { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--primary); color: #fff; display: grid; place-items: center; }
@@ -354,7 +359,7 @@
       </div>
       <button data-go="soon:물류관리"><svg class="i"><use href="#i-truck"/></svg>물류관리<svg class="i chev"><use href="#i-chev"/></svg></button>
       <button data-go="soon:AI Agent"><svg class="i"><use href="#i-bot"/></svg>AI Agent<svg class="i chev"><use href="#i-chev"/></svg></button>
-      <button data-go="soon:AI Chat"><svg class="i"><use href="#i-chat"/></svg>AI Chat<svg class="i chev"><use href="#i-chev"/></svg></button>
+      <button data-go="chat"><svg class="i"><use href="#i-chat"/></svg>AI Chat</button>
       <button data-go="soon:보고서"><svg class="i"><use href="#i-report"/></svg>보고서<svg class="i chev"><use href="#i-chev"/></svg></button>
       <button data-go="settings"><svg class="i"><use href="#i-gear"/></svg>설정</button>
     </nav>
@@ -468,11 +473,11 @@
               </div>
             </div>
             <div class="panel">
-              <header><h2>AI Chat</h2><span class="link" style="color:var(--primary)">새 대화</span></header>
-              <div class="chat" id="chatLog">
+              <header><h2>AI Chat</h2><span><button class="link chatNew" type="button" style="color:var(--primary)">새 대화</button> <button class="link" data-go="chat" type="button">크게 보기 ›</button></span></header>
+              <div class="chat" data-chatlog>
                 <div class="msg ai">안녕하세요. 생산 실적 엑셀 데이터를 분석해 드립니다. 예: "이번 달 불량률이 가장 높은 날은?", "프로젝트별 가동율 비교해줘"</div>
               </div>
-              <form class="chat-in" id="chatForm"><input type="text" id="chatIn" placeholder="메시지를 입력하세요..." autocomplete="off"><button class="send" aria-label="보내기"><svg class="i" style="width:17px;height:17px"><use href="#i-send"/></svg></button></form>
+              <form class="chat-in" data-chatform><input type="text" placeholder="메시지를 입력하세요..." autocomplete="off"><button class="send" aria-label="보내기"><svg class="i" style="width:17px;height:17px"><use href="#i-send"/></svg></button></form>
             </div>
             <div class="panel">
               <header><h2>빠른 메뉴</h2></header>
@@ -650,6 +655,21 @@
             <div><label class="field" for="cfgHVal">인증 헤더 값</label><input type="text" id="cfgHVal" autocomplete="off"></div>
           </div>
           <div class="row" style="margin-top:12px"><button class="btn" id="cfgSaveBtn" type="button">설정 저장</button></div>
+        </section>
+      </section>
+
+      <!-- ========== AI Chat ========== -->
+      <section id="view-chat" data-title="AI Chat" hidden>
+        <div class="page-h"><div><h1>AI Chat</h1><p>생산 실적 엑셀 데이터를 분석해 답하고, 일반 질문에도 답합니다.</p></div><button class="btn small ghost chatNew" type="button">새 대화</button></div>
+        <section class="panel">
+          <div class="chips">
+            <button type="button" data-ask="오늘 생산량과 불량률 알려줘">오늘 생산량과 불량률</button>
+            <button type="button" data-ask="프로젝트별 가동율을 비교해줘">프로젝트별 가동율 비교</button>
+            <button type="button" data-ask="불량률이 가장 높은 날은 언제야?">불량률 가장 높은 날</button>
+            <button type="button" data-ask="Loss가 가장 많은 프로젝트와 원인은?">Loss 많은 프로젝트</button>
+          </div>
+          <div class="chat big" data-chatlog></div>
+          <form class="chat-in" data-chatform><input type="text" placeholder="메시지를 입력하세요..." autocomplete="off"><button class="send" aria-label="보내기"><svg class="i" style="width:17px;height:17px"><use href="#i-send"/></svg></button></form>
         </section>
       </section>
 
@@ -1301,20 +1321,25 @@ refreshTemplateSelect();
   const d = new Date();
   document.querySelector('#today span').textContent = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
-  /* ---- AI Chat: 엑셀 데이터를 AI가 분석해 답합니다 (프록시 /chat) ---- */
+  /* ---- AI Chat: 엑셀 데이터를 AI가 분석해 답합니다 (프록시 /chat). 대시보드 패널과 메뉴 화면이 같은 대화를 공유합니다 ---- */
+  const CHAT_GREETING = '안녕하세요. 생산 실적 엑셀 데이터를 분석해 드립니다. 예: "이번 달 불량률이 가장 높은 날은?", "프로젝트별 가동율 비교해줘"';
   const chatHist = []; let chatBusy = false;
-  document.getElementById('chatForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (chatBusy) return;
-    const inp = document.getElementById('chatIn'); const v = inp.value.trim();
-    if (!v) return;
-    const log = document.getElementById('chatLog');
-    const me = document.createElement('div'); me.className = 'msg me'; me.textContent = v;
-    const ai = document.createElement('div'); ai.className = 'msg ai pending'; ai.textContent = '분석 중입니다...';
-    log.append(me, ai); log.scrollTop = log.scrollHeight; inp.value = '';
+  const chatLogs = $$('[data-chatlog]'), chatForms = $$('[data-chatform]');
+  function chatReset() {
+    chatHist.length = 0;
+    chatLogs.forEach((l) => { l.innerHTML = ''; const m = document.createElement('div'); m.className = 'msg ai'; m.textContent = CHAT_GREETING; l.append(m); });
+  }
+  function chatAdd(cls, text) {
+    return chatLogs.map((l) => { const m = document.createElement('div'); m.className = 'msg ' + cls; m.textContent = text; l.append(m); l.scrollTop = l.scrollHeight; return m; });
+  }
+  function chatSet(els, text) { els.forEach((m) => { m.classList.remove('pending'); m.textContent = text; }); chatLogs.forEach((l) => { l.scrollTop = l.scrollHeight; }); }
+  async function chatSend(v) {
+    if (chatBusy || !v) return;
+    chatAdd('me', v);
+    const ai = chatAdd('ai pending', '분석 중입니다...');
     const url = (typeof endpointOf === 'function') ? endpointOf('/chat') : '';
-    if (!url) { ai.classList.remove('pending'); ai.textContent = 'AI Chat 연결 주소가 설정되지 않았습니다.'; return; }
-    chatBusy = true; const btn = document.querySelector('#chatForm .send'); btn.disabled = true;
+    if (!url) { chatSet(ai, 'AI Chat 연결 주소가 설정되지 않았습니다.'); return; }
+    chatBusy = true; $$('[data-chatform] .send').forEach((b) => { b.disabled = true; });
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 90000);
     try {
       const headers = { 'Content-Type': 'application/json' };
@@ -1323,13 +1348,21 @@ refreshTemplateSelect();
       let data = null; try { data = await res.json(); } catch (err) { /* JSON이 아닌 응답 */ }
       if (!res.ok || !data || data.ok === false || !data.answer) throw new Error((data && (data.error || data.message)) || '답변을 받지 못했습니다 (' + res.status + ')');
       const answer = String(data.answer).trim();
-      ai.classList.remove('pending'); ai.textContent = answer;
+      chatSet(ai, answer);
       chatHist.push({ role: 'user', text: v }, { role: 'ai', text: answer });
     } catch (err) {
-      ai.classList.remove('pending');
-      ai.textContent = err.name === 'AbortError' ? '시간이 너무 오래 걸려 중단했습니다. 잠시 뒤 다시 시도해 주세요.' : '답변을 가져오지 못했습니다. ' + (err instanceof TypeError ? '네트워크를 확인해 주세요.' : err.message);
-    } finally { clearTimeout(timer); chatBusy = false; btn.disabled = false; log.scrollTop = log.scrollHeight; }
-  });
+      chatSet(ai, err.name === 'AbortError' ? '시간이 너무 오래 걸려 중단했습니다. 잠시 뒤 다시 시도해 주세요.' : '답변을 가져오지 못했습니다. ' + (err instanceof TypeError ? '네트워크를 확인해 주세요.' : err.message));
+    } finally { clearTimeout(timer); chatBusy = false; $$('[data-chatform] .send').forEach((b) => { b.disabled = false; }); }
+  }
+  chatReset();
+  chatForms.forEach((f) => f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = f.querySelector('input'); const v = inp.value.trim();
+    if (!v || chatBusy) return;
+    inp.value = ''; chatSend(v);
+  }));
+  $$('.chatNew').forEach((b) => b.addEventListener('click', () => { if (!chatBusy) chatReset(); }));
+  $$('[data-ask]').forEach((b) => b.addEventListener('click', () => chatSend(b.dataset.ask)));
 
   /* ---- 대시보드 실제 집계 (/stats 주소가 설정된 경우에만) ---- */
   const STATS_TTL = 5 * 60 * 1000;
