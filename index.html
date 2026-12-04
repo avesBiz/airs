@@ -158,6 +158,18 @@
   .msg.ai { background: #f3f5f9; justify-self: start; }
   .chat.big { max-height: none; height: calc(100vh - 330px); min-height: 320px; padding: 4px 2px; }
   .chat.big .msg { font-size: 14px; max-width: 80%; }
+  .chat-wrap { display: grid; grid-template-columns: 230px 1fr; gap: 14px; align-items: start; }
+  .conv-side { display: grid; gap: 8px; align-content: start; }
+  .conv-list { display: grid; gap: 4px; max-height: calc(100vh - 360px); min-height: 120px; overflow-y: auto; align-content: start; }
+  .conv-item { display: flex; align-items: center; gap: 4px; border-radius: 9px; border: 1px solid transparent; }
+  .conv-item:hover { background: #f3f5f9; }
+  .conv-item.on { background: var(--primary-soft); border-color: #cddcff; }
+  .conv-item .ct { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; padding: 8px 10px; font-size: 13px; color: #2b3445; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .conv-item .cd { border: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; padding: 6px 8px; cursor: pointer; border-radius: 6px; visibility: hidden; }
+  .conv-item:hover .cd, .conv-item.on .cd { visibility: visible; }
+  .conv-item .cd:hover { color: var(--bad); }
+  .conv-empty { font-size: 12.5px; color: var(--muted); padding: 6px 4px; }
+  @media (max-width: 760px) { .chat-wrap { grid-template-columns: 1fr; } .conv-list { max-height: 140px; } .chat.big { height: 50vh; } }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .chips button { border: 1px solid var(--line); background: #f7f8fb; border-radius: 16px; padding: 6px 12px; font-size: 12.5px; color: #3b4556; cursor: pointer; }
   .chips button:hover { background: var(--primary-soft); color: var(--primary); }
@@ -660,17 +672,24 @@
 
       <!-- ========== AI Chat ========== -->
       <section id="view-chat" data-title="AI Chat" hidden>
-        <div class="page-h"><div><h1>AI Chat</h1><p>생산 실적 엑셀 데이터를 분석해 답하고, 일반 질문에도 답합니다.</p></div><button class="btn small ghost chatNew" type="button">새 대화</button></div>
-        <section class="panel">
-          <div class="chips">
-            <button type="button" data-ask="오늘 생산량과 불량률 알려줘">오늘 생산량과 불량률</button>
-            <button type="button" data-ask="프로젝트별 가동율을 비교해줘">프로젝트별 가동율 비교</button>
-            <button type="button" data-ask="불량률이 가장 높은 날은 언제야?">불량률 가장 높은 날</button>
-            <button type="button" data-ask="Loss가 가장 많은 프로젝트와 원인은?">Loss 많은 프로젝트</button>
-          </div>
-          <div class="chat big" data-chatlog></div>
-          <form class="chat-in" data-chatform><input type="text" placeholder="메시지를 입력하세요..." autocomplete="off"><button class="send" aria-label="보내기"><svg class="i" style="width:17px;height:17px"><use href="#i-send"/></svg></button></form>
-        </section>
+        <div class="page-h"><div><h1>AI Chat</h1><p>생산 실적 엑셀 데이터를 분석해 답하고, 일반 질문에도 답합니다.</p></div></div>
+        <div class="chat-wrap">
+          <aside class="panel conv-side">
+            <button class="btn chatNew" type="button">+ 새 대화</button>
+            <div class="conv-list" id="convList"></div>
+            <p class="hint" style="margin:0">대화 기록은 이 브라우저에만 저장됩니다.</p>
+          </aside>
+          <section class="panel">
+            <div class="chips">
+              <button type="button" data-ask="오늘 생산량과 불량률 알려줘">오늘 생산량과 불량률</button>
+              <button type="button" data-ask="프로젝트별 가동율을 비교해줘">프로젝트별 가동율 비교</button>
+              <button type="button" data-ask="불량률이 가장 높은 날은 언제야?">불량률 가장 높은 날</button>
+              <button type="button" data-ask="Loss가 가장 많은 프로젝트와 원인은?">Loss 많은 프로젝트</button>
+            </div>
+            <div class="chat big" data-chatlog></div>
+            <form class="chat-in" data-chatform><input type="text" placeholder="메시지를 입력하세요..." autocomplete="off"><button class="send" aria-label="보내기"><svg class="i" style="width:17px;height:17px"><use href="#i-send"/></svg></button></form>
+          </section>
+        </div>
       </section>
 
       <!-- ========== 준비 중 ========== -->
@@ -1321,48 +1340,99 @@ refreshTemplateSelect();
   const d = new Date();
   document.querySelector('#today span').textContent = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
-  /* ---- AI Chat: 엑셀 데이터를 AI가 분석해 답합니다 (프록시 /chat). 대시보드 패널과 메뉴 화면이 같은 대화를 공유합니다 ---- */
+  /* ---- AI Chat: 엑셀 데이터를 AI가 분석해 답합니다 (프록시 /chat). 여러 대화를 목록으로 관리하고, 대시보드 패널과 메뉴 화면이 같은 대화를 보여 줍니다 ---- */
   const CHAT_GREETING = '안녕하세요. 생산 실적 엑셀 데이터를 분석해 드립니다. 예: "이번 달 불량률이 가장 높은 날은?", "프로젝트별 가동율 비교해줘"';
-  const chatHist = []; let chatBusy = false;
+  const CHAT_KEY = 'airs.chat.v1', CHAT_MAX_CONV = 30, CHAT_MAX_MSG = 60;
+  let convs = [], activeId = null;
+  try { const sv = JSON.parse(localStorage.getItem(CHAT_KEY) || 'null'); if (sv && Array.isArray(sv.convs)) { convs = sv.convs.filter((c) => c && c.id && Array.isArray(c.msgs)); activeId = sv.activeId; } } catch (e) { /* 저장소 사용 불가 */ }
   const chatLogs = $$('[data-chatlog]'), chatForms = $$('[data-chatform]');
-  function chatReset() {
-    chatHist.length = 0;
-    chatLogs.forEach((l) => { l.innerHTML = ''; const m = document.createElement('div'); m.className = 'msg ai'; m.textContent = CHAT_GREETING; l.append(m); });
+  const pendingIds = new Set();   // 답변 대기 중인 대화 (저장하지 않음)
+  const convById = (id) => convs.find((c) => c.id === id);
+  const activeConv = () => convById(activeId);
+  function chatSave() { try { localStorage.setItem(CHAT_KEY, JSON.stringify({ convs, activeId })); } catch (e) { /* 저장소 사용 불가 */ } }
+  function newConv() {
+    const cur = activeConv();
+    if (cur && !cur.msgs.length) { chatRender(); return cur; }   // 빈 대화가 이미 있으면 재사용
+    const c = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: '새 대화', msgs: [], ts: Date.now() };
+    convs.unshift(c); if (convs.length > CHAT_MAX_CONV) convs.length = CHAT_MAX_CONV;
+    activeId = c.id; chatSave(); chatRender(); return c;
   }
-  function chatAdd(cls, text) {
-    return chatLogs.map((l) => { const m = document.createElement('div'); m.className = 'msg ' + cls; m.textContent = text; l.append(m); l.scrollTop = l.scrollHeight; return m; });
+  function chatRender() {
+    const c = activeConv();
+    chatLogs.forEach((l) => {
+      l.innerHTML = '';
+      const add = (cls, t) => { const m = document.createElement('div'); m.className = 'msg ' + cls; m.textContent = t; l.append(m); };
+      add('ai', CHAT_GREETING);
+      if (c) c.msgs.forEach((m) => add(m.role === 'user' ? 'me' : 'ai', m.text));
+      if (c && pendingIds.has(c.id)) add('ai pending', '분석 중입니다...');
+      l.scrollTop = l.scrollHeight;
+    });
+    const list = document.getElementById('convList');
+    if (list) {
+      list.innerHTML = '';
+      const shown = convs.filter((x) => x.msgs.length || x.id === activeId).sort((x, y) => y.ts - x.ts);
+      if (!shown.length) { const e = document.createElement('div'); e.className = 'conv-empty'; e.textContent = '대화가 없습니다.'; list.append(e); }
+      shown.forEach((x) => {
+        const row = document.createElement('div'); row.className = 'conv-item' + (x.id === activeId ? ' on' : '');
+        const t = document.createElement('button'); t.type = 'button'; t.className = 'ct'; t.textContent = x.title; t.title = x.title; t.dataset.conv = x.id;
+        const d = document.createElement('button'); d.type = 'button'; d.className = 'cd'; d.textContent = '×'; d.title = '삭제'; d.dataset.del = x.id; d.setAttribute('aria-label', '대화 삭제');
+        row.append(t, d); list.append(row);
+      });
+    }
+    const busy = !!(c && pendingIds.has(c.id));
+    $$('[data-chatform] .send').forEach((b) => { b.disabled = busy; });
   }
-  function chatSet(els, text) { els.forEach((m) => { m.classList.remove('pending'); m.textContent = text; }); chatLogs.forEach((l) => { l.scrollTop = l.scrollHeight; }); }
   async function chatSend(v) {
-    if (chatBusy || !v) return;
-    chatAdd('me', v);
-    const ai = chatAdd('ai pending', '분석 중입니다...');
+    if (!v) return;
+    const c = activeConv() || newConv();
+    if (pendingIds.has(c.id)) return;
+    if (!c.msgs.length) c.title = v.length > 24 ? v.slice(0, 24) + '…' : v;
+    const history = c.msgs.filter((m) => !m.err).slice(-6).map((m) => ({ role: m.role, text: m.text }));
+    c.msgs.push({ role: 'user', text: v }); c.ts = Date.now();
+    pendingIds.add(c.id); chatSave(); chatRender();
+    const finish = (text, err) => {
+      pendingIds.delete(c.id);
+      c.msgs.push(err ? { role: 'ai', text, err: true } : { role: 'ai', text });
+      if (c.msgs.length > CHAT_MAX_MSG) c.msgs.splice(0, c.msgs.length - CHAT_MAX_MSG);
+      c.ts = Date.now(); chatSave(); chatRender();
+    };
     const url = (typeof endpointOf === 'function') ? endpointOf('/chat') : '';
-    if (!url) { chatSet(ai, 'AI Chat 연결 주소가 설정되지 않았습니다.'); return; }
-    chatBusy = true; $$('[data-chatform] .send').forEach((b) => { b.disabled = true; });
+    if (!url) { finish('AI Chat 연결 주소가 설정되지 않았습니다.', true); return; }
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 90000);
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (typeof PROXY_BASE !== 'undefined' && !PROXY_BASE && CFG.hname && CFG.hval) headers[CFG.hname] = CFG.hval;
-      const res = await fetch(url, { method: 'POST', headers, signal: ctl.signal, body: JSON.stringify({ message: v, history: chatHist.slice(-6) }) });
+      const res = await fetch(url, { method: 'POST', headers, signal: ctl.signal, body: JSON.stringify({ message: v, history }) });
       let data = null; try { data = await res.json(); } catch (err) { /* JSON이 아닌 응답 */ }
       if (!res.ok || !data || data.ok === false || !data.answer) throw new Error((data && (data.error || data.message)) || '답변을 받지 못했습니다 (' + res.status + ')');
-      const answer = String(data.answer).trim();
-      chatSet(ai, answer);
-      chatHist.push({ role: 'user', text: v }, { role: 'ai', text: answer });
+      finish(String(data.answer).trim(), false);
     } catch (err) {
-      chatSet(ai, err.name === 'AbortError' ? '시간이 너무 오래 걸려 중단했습니다. 잠시 뒤 다시 시도해 주세요.' : '답변을 가져오지 못했습니다. ' + (err instanceof TypeError ? '네트워크를 확인해 주세요.' : err.message));
-    } finally { clearTimeout(timer); chatBusy = false; $$('[data-chatform] .send').forEach((b) => { b.disabled = false; }); }
+      finish(err.name === 'AbortError' ? '시간이 너무 오래 걸려 중단했습니다. 잠시 뒤 다시 시도해 주세요.' : '답변을 가져오지 못했습니다. ' + (err instanceof TypeError ? '네트워크를 확인해 주세요.' : err.message), true);
+    } finally { clearTimeout(timer); }
   }
-  chatReset();
+  if (!activeConv()) { activeId = convs.length ? convs.slice().sort((x, y) => y.ts - x.ts)[0].id : null; }
+  if (!activeConv()) newConv(); else chatRender();
   chatForms.forEach((f) => f.addEventListener('submit', (e) => {
     e.preventDefault();
     const inp = f.querySelector('input'); const v = inp.value.trim();
-    if (!v || chatBusy) return;
+    if (!v) return;
+    const c = activeConv(); if (c && pendingIds.has(c.id)) return;
     inp.value = ''; chatSend(v);
   }));
-  $$('.chatNew').forEach((b) => b.addEventListener('click', () => { if (!chatBusy) chatReset(); }));
+  $$('.chatNew').forEach((b) => b.addEventListener('click', () => { newConv(); }));
   $$('[data-ask]').forEach((b) => b.addEventListener('click', () => chatSend(b.dataset.ask)));
+  document.getElementById('convList').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      const id = del.dataset.del; const i = convs.findIndex((x) => x.id === id); if (i < 0) return;
+      if (convById(id).msgs.length && !confirm('이 대화를 삭제할까요?')) return;
+      convs.splice(i, 1); pendingIds.delete(id);
+      if (activeId === id) { activeId = convs.length ? convs.slice().sort((x, y) => y.ts - x.ts)[0].id : null; if (!activeId) { newConv(); return; } }
+      chatSave(); chatRender(); return;
+    }
+    const t = e.target.closest('[data-conv]');
+    if (t) { activeId = t.dataset.conv; chatSave(); chatRender(); }
+  });
 
   /* ---- 대시보드 실제 집계 (/stats 주소가 설정된 경우에만) ---- */
   const STATS_TTL = 5 * 60 * 1000;
