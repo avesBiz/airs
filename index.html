@@ -240,6 +240,26 @@
   .idbox { font-family: ui-monospace, Menlo, Consolas, monospace; background: #f1f3f6; padding: 2px 8px; border-radius: 6px; }
   .soon { text-align: center; padding: 80px 20px; color: var(--muted); }
   .soon h2 { color: var(--text); margin-bottom: 6px; font-size: 20px; }
+  .gate { position: fixed; inset: 0; z-index: 100; background: linear-gradient(135deg, #eef3ff, #f7f9fd); display: grid; place-items: center; padding: 20px; }
+  .gate[hidden] { display: none; }
+  .gate-box { width: 100%; max-width: 360px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 28px 26px; box-shadow: 0 10px 40px rgba(37,99,235,.12); }
+  .gate-box h1 { font-size: 20px; margin: 0 0 4px; }
+  .gate-box p { margin: 0 0 18px; color: var(--muted); font-size: 13.5px; }
+  .gate-box label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 5px; }
+  .gate-box input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  .gate-box .btn { width: 100%; margin-top: 18px; padding: 11px; }
+  .gate-err { color: var(--bad); font-size: 13px; margin-top: 12px; min-height: 18px; }
+  .drv-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  .drv-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .drv-dot { width: 9px; height: 9px; border-radius: 50%; background: #b8c0cf; }
+  .drv-dot.on { background: var(--ok); }
+  .btn.ghost.danger { color: var(--bad); border-color: #f3c4c4; }
+  .drv-files { display: grid; gap: 6px; margin-top: 12px; }
+  .drv-file { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 13.5px; min-width: 0; }
+  .drv-file .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drv-file .tp { color: var(--muted); font-size: 12px; }
+  .drv-file button { border: 0; background: transparent; color: var(--muted); font-size: 17px; cursor: pointer; }
+  .drv-file button:hover { color: var(--bad); }
   .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #1b2437; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 13.5px; z-index: 50; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 
   /* ---------- 반응형 ---------- */
@@ -323,6 +343,16 @@
 </style>
 </head>
 <body>
+<div class="gate" id="loginGate">
+  <form class="gate-box" id="loginForm" autocomplete="on">
+    <h1>AIRS 로그인</h1>
+    <p id="gateMsg">발급받은 계정으로 로그인하세요.</p>
+    <label for="loginId">아이디</label><input id="loginId" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="loginPw">비밀번호</label><input id="loginPw" name="password" type="password" autocomplete="current-password" required>
+    <button class="btn" id="loginBtn" type="submit">로그인</button>
+    <div class="gate-err" id="loginErr" role="alert"></div>
+  </form>
+</div>
 <!-- 아이콘 모음 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
@@ -377,6 +407,7 @@
       <button data-go="soon:물류관리"><svg class="i"><use href="#i-truck"/></svg>물류관리<svg class="i chev"><use href="#i-chev"/></svg></button>
       <button data-go="soon:AI Agent"><svg class="i"><use href="#i-bot"/></svg>AI Agent<svg class="i chev"><use href="#i-chev"/></svg></button>
       <button data-go="chat"><svg class="i"><use href="#i-chat"/></svg>AI Chat</button>
+      <button data-go="drive"><svg class="i"><use href="#i-box"/></svg>내 드라이브</button>
       <button data-go="soon:보고서"><svg class="i"><use href="#i-report"/></svg>보고서<svg class="i chev"><use href="#i-chev"/></svg></button>
       <button data-go="settings"><svg class="i"><use href="#i-gear"/></svg>설정</button>
     </nav>
@@ -397,7 +428,7 @@
       <button class="ibtn" data-toast="알림은 대시보드에서 확인할 수 있습니다." aria-label="알림"><svg class="i"><use href="#i-bell"/></svg><span class="badge">3</span></button>
       <button class="ibtn" data-toast="메일함은 준비 중입니다." aria-label="메일"><svg class="i"><use href="#i-mail"/></svg></button>
       <button class="ibtn" data-toast="도움말은 준비 중입니다." aria-label="도움말"><svg class="i"><use href="#i-help"/></svg></button>
-      <div class="user"><span>체험 계정<small>관리자</small></span><div class="avatar" aria-hidden="true">체</div></div>
+      <div class="user"><span id="userName">체험 계정<small id="userRole">관리자</small></span><div class="avatar" id="userAvatar" aria-hidden="true">체</div><button class="btn small ghost" id="logoutBtn" type="button">로그아웃</button></div>
     </header>
 
     <main class="content">
@@ -672,6 +703,28 @@
             <div><label class="field" for="cfgHVal">인증 헤더 값</label><input type="text" id="cfgHVal" autocomplete="off"></div>
           </div>
           <div class="row" style="margin-top:12px"><button class="btn" id="cfgSaveBtn" type="button">설정 저장</button></div>
+        </section>
+      </section>
+
+      <!-- ========== 내 드라이브 ========== -->
+      <section id="view-drive" data-title="내 드라이브" hidden>
+        <div class="page-h"><div><h1>내 드라이브</h1><p>내 Google Drive 파일을 연결하면 AI가 그 파일만 읽어 답합니다.</p></div></div>
+        <section class="card">
+          <h2>Google Drive 연결</h2>
+          <div class="drv-state"><span class="drv-dot" id="drvDot"></span><span id="drvState">상태 확인 중...</span></div>
+          <div class="hint" id="drvEmail"></div>
+          <div class="drv-row">
+            <button class="btn" id="drvConnect" type="button" hidden>Google Drive 연결</button>
+            <button class="btn" id="drvPick" type="button" hidden>파일·폴더 선택</button>
+            <button class="btn small ghost" id="drvReconnect" type="button" hidden>다른 계정으로 다시 연결</button>
+            <button class="btn small ghost danger" id="drvDisc" type="button" hidden>연결 해제</button>
+          </div>
+          <p class="hint" id="drvNote"></p>
+        </section>
+        <section class="card">
+          <h2>AI가 읽을 수 있는 항목 <span class="hint" id="drvCount"></span></h2>
+          <div class="drv-files" id="drvFiles"></div>
+          <p class="hint">여기에 추가한 항목만 AI가 읽을 수 있습니다. Google 권한 정책상 선택하지 않은 파일은 볼 수 없습니다.</p>
         </section>
       </section>
 
@@ -1340,6 +1393,7 @@ refreshTemplateSelect();
     const sw = e.target.closest('.sw');
     if (sw) { const on = sw.getAttribute('aria-pressed') !== 'true'; sw.setAttribute('aria-pressed', String(on)); sw.textContent = on ? 'ON' : 'OFF'; }
   });
+  window.__go = go; window.__toast = toast;
   document.getElementById('menuBtn').addEventListener('click', () => document.body.classList.toggle('nav-open'));
   document.querySelector('.main').addEventListener('click', (e) => { if (!e.target.closest('#menuBtn')) document.body.classList.remove('nav-open'); });
 
@@ -1408,7 +1462,7 @@ refreshTemplateSelect();
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (typeof PROXY_BASE !== 'undefined' && !PROXY_BASE && CFG.hname && CFG.hval) headers[CFG.hname] = CFG.hval;
-      const res = await fetch(url, { method: 'POST', headers, signal: ctl.signal, body: JSON.stringify({ message: v, history }) });
+      const res = await fetch(url, { method: 'POST', headers, signal: ctl.signal, body: JSON.stringify({ message: v, history, token: (window.__airsToken ? window.__airsToken() : '') }) });
       let data = null; try { data = await res.json(); } catch (err) { /* JSON이 아닌 응답 */ }
       if (!res.ok || !data || data.ok === false || !data.answer) throw new Error((data && (data.error || data.message)) || '답변을 받지 못했습니다 (' + res.status + ')');
       finish(String(data.answer).trim(), false);
@@ -2114,6 +2168,160 @@ refreshTemplateSelect();
       .catch(() => fail('생산 데이터를 불러오지 못했습니다.'));
   }
   load();
+})();
+</script>
+<script>
+/* ============ 로그인 / 내 드라이브 (프록시 /auth, /drive) ============ */
+(function () {
+  'use strict';
+  const PICKER_API_KEY = '';              // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
+  const PROJECT_NUMBER = '578970727789';  // Google Cloud 프로젝트 번호
+  const SKEY = 'airs.session.v1';
+  const $ = (id) => document.getElementById(id);
+  const base = (window.__PROXY_BASE__ || '').replace(/\/+$/, '');
+  let session = null;
+  try { session = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { session = null; }
+  if (session && !(session.token && Number(session.expires_at) > Date.now())) session = null;
+  window.__airsToken = () => (session ? session.token : '');
+  const saveSession = () => { try { if (session) localStorage.setItem(SKEY, JSON.stringify(session)); else localStorage.removeItem(SKEY); } catch (e) { /* 저장소 사용 불가 */ } };
+
+  async function api(path, body) {
+    try {
+      const res = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, body, { token: session ? session.token : '' })) });
+      let data = null; try { data = await res.json(); } catch (e) { /* JSON 아님 */ }
+      if (!data) return { ok: false, error: '서버 응답을 읽지 못했습니다 (' + res.status + ')', code: 'net' };
+      if (data.code === 'auth' && path !== '/auth') forceLogin('로그인이 만료되었습니다. 다시 로그인해 주세요.');
+      return data;
+    } catch (e) { return { ok: false, error: '서버에 연결하지 못했습니다.', code: 'net' }; }
+  }
+
+  /* ---- 로그인 게이트 ---- */
+  function showGate(msg) { $('loginGate').hidden = false; $('gateMsg').textContent = msg || '발급받은 계정으로 로그인하세요.'; setTimeout(() => $('loginId').focus(), 0); }
+  function applyUser() {
+    if (!session) return;
+    const name = session.display_name || session.login_id;
+    $('userName').firstChild.nodeValue = name;
+    $('userRole').textContent = session.role === 'admin' ? '관리자' : '사용자';
+    $('userAvatar').textContent = String(name).trim().slice(0, 1).toUpperCase();
+  }
+  function forceLogin(msg) {
+    session = null; saveSession();
+    try { localStorage.removeItem('airs.chat.v1'); } catch (e) { /* 무시 */ }
+    showGate(msg);
+  }
+  async function enter() {
+    $('loginGate').hidden = true; applyUser();
+    const q = new URLSearchParams(location.search), d = q.get('drive');
+    if (d) {
+      history.replaceState(null, '', location.pathname + '#drive');
+      if (window.__go) window.__go('drive');
+      if (window.__toast) window.__toast(d === 'connected' ? 'Google Drive가 연결되었습니다.' : 'Google Drive 연결에 실패했습니다. 다시 시도해 주세요.');
+    }
+    loadDrive();
+  }
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('loginBtn'), err = $('loginErr'); err.textContent = '';
+    btn.disabled = true; btn.textContent = '로그인 중...';
+    const r = await api('/auth', { action: 'login', login_id: $('loginId').value.trim(), password: $('loginPw').value });
+    btn.disabled = false; btn.textContent = '로그인';
+    if (!r.ok || !r.token) { err.textContent = r.error || '로그인하지 못했습니다.'; $('loginPw').value = ''; return; }
+    try { const prev = localStorage.getItem('airs.lastUser'); if (prev && prev !== r.login_id) localStorage.removeItem('airs.chat.v1'); localStorage.setItem('airs.lastUser', r.login_id); } catch (x) { /* 무시 */ }
+    session = { token: r.token, login_id: r.login_id, display_name: r.display_name, role: r.role, expires_at: r.expires_at };
+    saveSession(); $('loginPw').value = '';
+    if (location.search.includes('drive=')) enter(); else location.reload();
+  });
+  $('logoutBtn').addEventListener('click', async () => {
+    await api('/auth', { action: 'logout' });
+    session = null; saveSession();
+    try { localStorage.removeItem('airs.chat.v1'); } catch (e) { /* 무시 */ }
+    location.reload();
+  });
+
+  /* ---- 내 드라이브 ---- */
+  let link = { connected: false, google_email: '', files: [] };
+  const TYPE = (m) => m === 'application/vnd.google-apps.folder' ? '폴더' : /spreadsheet|excel|csv/i.test(m || '') ? '스프레드시트' : '파일';
+  function renderDrive() {
+    const c = link.connected;
+    $('drvDot').classList.toggle('on', c);
+    $('drvState').textContent = c ? '연결됨' : '연결되지 않음';
+    $('drvEmail').textContent = c && link.google_email ? 'Google 계정: ' + link.google_email : '';
+    $('drvConnect').hidden = c; $('drvPick').hidden = !c; $('drvReconnect').hidden = !c; $('drvDisc').hidden = !c;
+    $('drvNote').textContent = c && !PICKER_API_KEY ? '파일 선택을 쓰려면 index.html의 PICKER_API_KEY를 설정해야 합니다.' : '';
+    const box = $('drvFiles'); box.innerHTML = '';
+    link.files.forEach((f) => {
+      const row = document.createElement('div'); row.className = 'drv-file';
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = (f.mimeType === 'application/vnd.google-apps.folder' ? '📁 ' : '📄 ') + (f.name || f.id); nm.title = f.name || f.id;
+      const tp = document.createElement('span'); tp.className = 'tp'; tp.textContent = TYPE(f.mimeType);
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.title = '목록에서 제거'; x.dataset.rm = f.id;
+      row.append(nm, tp, x); box.append(row);
+    });
+    if (!link.files.length) { const e = document.createElement('p'); e.className = 'hint'; e.textContent = c ? '선택한 항목이 없습니다. "파일·폴더 선택"을 눌러 추가하세요.' : '먼저 Google Drive를 연결하세요.'; box.append(e); }
+    $('drvCount').textContent = link.files.length ? '(' + link.files.length + '개)' : '';
+  }
+  async function loadDrive() {
+    $('drvState').textContent = '상태 확인 중...';
+    const r = await api('/drive', { action: 'status' });
+    if (r.ok) link = { connected: !!r.connected, google_email: r.google_email || '', files: Array.isArray(r.files) ? r.files : [] };
+    else $('drvState').textContent = r.error || '상태를 가져오지 못했습니다.';
+    if (r.ok) renderDrive();
+  }
+  const toast = (m) => { if (window.__toast) window.__toast(m); };
+  async function startConnect() {
+    const r = await api('/drive', { action: 'connect_start' });
+    if (!r.ok || !r.url) { toast(r.error || '연결을 시작하지 못했습니다.'); return; }
+    location.href = r.url;
+  }
+  $('drvConnect').addEventListener('click', startConnect);
+  $('drvReconnect').addEventListener('click', () => { if (confirm('다른 Google 계정으로 연결하면 지금 선택한 항목 목록이 초기화됩니다. 계속할까요?')) startConnect(); });
+  $('drvDisc').addEventListener('click', async () => {
+    if (!confirm('Google Drive 연결을 해제할까요? 선택한 항목 목록도 삭제됩니다.')) return;
+    const r = await api('/drive', { action: 'disconnect' });
+    if (r.ok) { link = { connected: false, google_email: '', files: [] }; renderDrive(); toast('연결을 해제했습니다.'); } else toast(r.error || '해제하지 못했습니다.');
+  });
+  async function saveFiles(files) {
+    const r = await api('/drive', { action: 'save_files', files });
+    if (r.ok) { link.files = r.files || []; renderDrive(); return true; }
+    toast(r.error || '저장하지 못했습니다.'); return false;
+  }
+  $('drvFiles').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rm]'); if (!b) return;
+    saveFiles(link.files.filter((f) => f.id !== b.dataset.rm));
+  });
+  let pickerReady = null;
+  const loadPicker = () => pickerReady || (pickerReady = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'https://apis.google.com/js/api.js';
+    s.onload = () => window.gapi.load('picker', { callback: res, onerror: rej }); s.onerror = rej; document.head.appendChild(s);
+  }));
+  $('drvPick').addEventListener('click', async () => {
+    if (!PICKER_API_KEY) { toast('PICKER_API_KEY가 설정되지 않았습니다.'); return; }
+    const t = await api('/drive', { action: 'token' });
+    if (!t.ok || !t.access_token) { toast(t.error || '토큰을 받지 못했습니다.'); return; }
+    try { await loadPicker(); } catch (e) { toast('Google Picker를 불러오지 못했습니다.'); return; }
+    const g = window.google.picker;
+    const view = new g.DocsView(g.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(true);
+    new g.PickerBuilder().setAppId(PROJECT_NUMBER).setOAuthToken(t.access_token).setDeveloperKey(PICKER_API_KEY)
+      .addView(view).enableFeature(g.Feature.MULTISELECT_ENABLED).setLocale('ko').setTitle('AI가 읽을 파일·폴더 선택')
+      .setCallback(async (d) => {
+        if (d[g.Response.ACTION] !== g.Action.PICKED) return;
+        const picked = (d[g.Response.DOCUMENTS] || []).map((x) => ({ id: x[g.Document.ID], name: x[g.Document.NAME], mimeType: x[g.Document.MIME_TYPE] }));
+        const map = new Map(link.files.map((f) => [f.id, f])); picked.forEach((f) => map.set(f.id, f));
+        if (await saveFiles([...map.values()])) toast(picked.length + '개 항목을 추가했습니다.');
+      }).build().setVisible(true);
+  });
+  document.addEventListener('click', (e) => { if (session && e.target.closest('[data-go="drive"]')) loadDrive(); });
+
+  /* ---- 시작 ---- */
+  if (!base) { $('loginGate').hidden = true; }
+  else if (!session) showGate();
+  else {
+    $('gateMsg').textContent = '확인 중...';
+    api('/auth', { action: 'me' }).then((r) => {
+      if (r.ok) { session.display_name = r.display_name; session.role = r.role; saveSession(); enter(); }
+      else if (r.code === 'net') showGate(r.error);
+      else forceLogin('다시 로그인해 주세요.');
+    });
+  }
 })();
 </script>
 </body>
