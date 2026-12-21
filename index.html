@@ -2174,7 +2174,7 @@ refreshTemplateSelect();
 /* ============ 로그인 / 내 드라이브 (프록시 /auth, /drive) ============ */
 (function () {
   'use strict';
-  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';              // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
+  const PICKER_API_KEY = '';              // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
   const PROJECT_NUMBER = '578970727789';  // Google Cloud 프로젝트 번호
   const SKEY = 'airs.session.v1';
   const $ = (id) => document.getElementById(id);
@@ -2197,11 +2197,13 @@ refreshTemplateSelect();
 
   /* ---- 로그인 게이트 ---- */
   function showGate(msg) { $('loginGate').hidden = false; $('gateMsg').textContent = msg || '발급받은 계정으로 로그인하세요.'; setTimeout(() => $('loginId').focus(), 0); }
+  const ROLE_LABEL = { admin: '시스템 관리자', owner: '대표', member: '사용자' };
+  const canManage = () => !!session && (session.role === 'admin' || session.role === 'owner');
   function applyUser() {
     if (!session) return;
     const name = session.display_name || session.login_id;
     $('userName').firstChild.nodeValue = name;
-    $('userRole').textContent = session.role === 'admin' ? '관리자' : '사용자';
+    $('userRole').textContent = ROLE_LABEL[session.role] || '사용자';
     $('userAvatar').textContent = String(name).trim().slice(0, 1).toUpperCase();
   }
   function forceLogin(msg) {
@@ -2246,17 +2248,19 @@ refreshTemplateSelect();
     $('drvDot').classList.toggle('on', c);
     $('drvState').textContent = c ? '연결됨' : '연결되지 않음';
     $('drvEmail').textContent = c && link.google_email ? 'Google 계정: ' + link.google_email : '';
-    $('drvConnect').hidden = c; $('drvPick').hidden = !c; $('drvReconnect').hidden = !c; $('drvDisc').hidden = !c;
-    $('drvNote').textContent = c && !PICKER_API_KEY ? '파일 선택을 쓰려면 index.html의 PICKER_API_KEY를 설정해야 합니다.' : '';
+    const mg = canManage();
+    $('drvConnect').hidden = c || !mg; $('drvPick').hidden = !c || !mg; $('drvReconnect').hidden = !c || !mg; $('drvDisc').hidden = !c || !mg;
+    $('drvNote').textContent = !mg ? '드라이브 연결과 파일·폴더 선택은 대표 계정만 관리할 수 있습니다.' : (c && !PICKER_API_KEY ? '파일 선택을 쓰려면 index.html의 PICKER_API_KEY를 설정해야 합니다.' : '');
     const box = $('drvFiles'); box.innerHTML = '';
     link.files.forEach((f) => {
       const row = document.createElement('div'); row.className = 'drv-file';
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = (f.mimeType === 'application/vnd.google-apps.folder' ? '📁 ' : '📄 ') + (f.name || f.id); nm.title = f.name || f.id;
       const tp = document.createElement('span'); tp.className = 'tp'; tp.textContent = TYPE(f.mimeType);
       const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.title = '목록에서 제거'; x.dataset.rm = f.id;
-      row.append(nm, tp, x); box.append(row);
+      if (canManage()) row.append(nm, tp, x); else row.append(nm, tp);
+      box.append(row);
     });
-    if (!link.files.length) { const e = document.createElement('p'); e.className = 'hint'; e.textContent = c ? '선택한 항목이 없습니다. "파일·폴더 선택"을 눌러 추가하세요.' : '먼저 Google Drive를 연결하세요.'; box.append(e); }
+    if (!link.files.length) { const e = document.createElement('p'); e.className = 'hint'; e.textContent = !mg ? (c ? '대표 계정이 선택한 항목이 없습니다.' : '대표 계정이 아직 Google Drive를 연결하지 않았습니다.') : (c ? '선택한 항목이 없습니다. "파일·폴더 선택"을 눌러 추가하세요.' : '먼저 Google Drive를 연결하세요.'); box.append(e); }
     $('drvCount').textContent = link.files.length ? '(' + link.files.length + '개)' : '';
   }
   async function loadDrive() {
@@ -2268,6 +2272,7 @@ refreshTemplateSelect();
   }
   const toast = (m) => { if (window.__toast) window.__toast(m); };
   async function startConnect() {
+    if (!canManage()) { toast('대표 계정만 변경할 수 있습니다.'); return; }
     const r = await api('/drive', { action: 'connect_start' });
     if (!r.ok || !r.url) { toast(r.error || '연결을 시작하지 못했습니다.'); return; }
     location.href = r.url;
@@ -2275,6 +2280,7 @@ refreshTemplateSelect();
   $('drvConnect').addEventListener('click', startConnect);
   $('drvReconnect').addEventListener('click', () => { if (confirm('다른 Google 계정으로 연결하면 지금 선택한 항목 목록이 초기화됩니다. 계속할까요?')) startConnect(); });
   $('drvDisc').addEventListener('click', async () => {
+    if (!canManage()) { toast('대표 계정만 변경할 수 있습니다.'); return; }
     if (!confirm('Google Drive 연결을 해제할까요? 선택한 항목 목록도 삭제됩니다.')) return;
     const r = await api('/drive', { action: 'disconnect' });
     if (r.ok) { link = { connected: false, google_email: '', files: [] }; renderDrive(); toast('연결을 해제했습니다.'); } else toast(r.error || '해제하지 못했습니다.');
@@ -2285,7 +2291,7 @@ refreshTemplateSelect();
     toast(r.error || '저장하지 못했습니다.'); return false;
   }
   $('drvFiles').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-rm]'); if (!b) return;
+    const b = e.target.closest('[data-rm]'); if (!b || !canManage()) return;
     saveFiles(link.files.filter((f) => f.id !== b.dataset.rm));
   });
   let pickerReady = null;
@@ -2294,6 +2300,7 @@ refreshTemplateSelect();
     s.onload = () => window.gapi.load('picker', { callback: res, onerror: rej }); s.onerror = rej; document.head.appendChild(s);
   }));
   $('drvPick').addEventListener('click', async () => {
+    if (!canManage()) { toast('대표 계정만 변경할 수 있습니다.'); return; }
     if (!PICKER_API_KEY) { toast('PICKER_API_KEY가 설정되지 않았습니다.'); return; }
     const t = await api('/drive', { action: 'token' });
     if (!t.ok || !t.access_token) { toast(t.error || '토큰을 받지 못했습니다.'); return; }
