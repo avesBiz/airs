@@ -2241,16 +2241,17 @@ refreshTemplateSelect();
   });
 
   /* ---- 내 드라이브 ---- */
-  let link = { connected: false, google_email: '', files: [] };
+  let link = { connected: false, expired: false, google_email: '', files: [] };
   const TYPE = (m) => m === 'application/vnd.google-apps.folder' ? '폴더' : /spreadsheet|excel|csv/i.test(m || '') ? '스프레드시트' : '파일';
   function renderDrive() {
-    const c = link.connected;
-    $('drvDot').classList.toggle('on', c);
-    $('drvState').textContent = c ? '연결됨' : '연결되지 않음';
+    const c = link.connected, ex = c && !!link.expired;
+    $('drvDot').classList.toggle('on', c && !ex);
+    $('drvState').textContent = ex ? '연결이 만료되었습니다' : c ? '연결됨' : '연결되지 않음';
     $('drvEmail').textContent = c && link.google_email ? 'Google 계정: ' + link.google_email : '';
     const mg = canManage();
-    $('drvConnect').hidden = c || !mg; $('drvPick').hidden = !c || !mg; $('drvReconnect').hidden = !c || !mg; $('drvDisc').hidden = !c || !mg;
-    $('drvNote').textContent = !mg ? '드라이브 연결과 파일·폴더 선택은 대표 계정만 관리할 수 있습니다.' : (c && !PICKER_API_KEY ? '파일 선택을 쓰려면 index.html의 PICKER_API_KEY를 설정해야 합니다.' : '');
+    $('drvConnect').hidden = c || !mg; $('drvPick').hidden = !c || !mg || ex; $('drvReconnect').hidden = !c || !mg; $('drvDisc').hidden = !c || !mg;
+    $('drvReconnect').textContent = ex ? '다시 연결' : '다른 계정으로 다시 연결';
+    $('drvNote').textContent = ex ? (mg ? 'Google 연결이 만료되었습니다. "다시 연결"을 눌러 주세요. 폴더로 공유한 파일은 계속 읽을 수 있습니다.' : '대표 계정의 Google 연결이 만료되었습니다. 대표 계정에 다시 연결을 요청해 주세요. 폴더로 공유한 파일은 계속 볼 수 있습니다.') : !mg ? '드라이브 연결과 파일·폴더 선택은 대표 계정만 관리할 수 있습니다.' : (c && !PICKER_API_KEY ? '파일 선택을 쓰려면 index.html의 PICKER_API_KEY를 설정해야 합니다.' : '');
     const box = $('drvFiles'); box.innerHTML = '';
     link.files.forEach((f) => {
       const row = document.createElement('div'); row.className = 'drv-file';
@@ -2266,7 +2267,7 @@ refreshTemplateSelect();
   async function loadDrive() {
     $('drvState').textContent = '상태 확인 중...';
     const r = await api('/drive', { action: 'status' });
-    if (r.ok) link = { connected: !!r.connected, google_email: r.google_email || '', files: Array.isArray(r.files) ? r.files : [] };
+    if (r.ok) link = { connected: !!r.connected, expired: !!r.expired, google_email: r.google_email || '', files: Array.isArray(r.files) ? r.files : [] };
     else $('drvState').textContent = r.error || '상태를 가져오지 못했습니다.';
     if (r.ok) renderDrive();
   }
@@ -2303,6 +2304,7 @@ refreshTemplateSelect();
     if (!canManage()) { toast('대표 계정만 변경할 수 있습니다.'); return; }
     if (!PICKER_API_KEY) { toast('PICKER_API_KEY가 설정되지 않았습니다.'); return; }
     const t = await api('/drive', { action: 'token' });
+    if (t.code === 'reconnect') { link.expired = true; renderDrive(); toast('Google 연결이 만료되었습니다. 다시 연결해 주세요.'); return; }
     if (!t.ok || !t.access_token) { toast(t.error || '토큰을 받지 못했습니다.'); return; }
     try { await loadPicker(); } catch (e) { toast('Google Picker를 불러오지 못했습니다.'); return; }
     const g = window.google.picker;
