@@ -254,6 +254,9 @@
   .drv-dot { width: 9px; height: 9px; border-radius: 50%; background: #b8c0cf; }
   .drv-dot.on { background: var(--ok); }
   .btn.ghost.danger { color: var(--bad); border-color: #f3c4c4; }
+  .prof-box { margin-top: 12px; display: grid; gap: 10px; }
+  .prof-pre { margin: 0; max-height: 260px; overflow: auto; background: #f6f8fc; border: 1px solid var(--line); border-radius: 9px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+  .prof-sum { font-size: 13.5px; line-height: 1.6; }
   .drv-files { display: grid; gap: 6px; margin-top: 12px; }
   .drv-file { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 13.5px; min-width: 0; }
   .drv-file .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -353,6 +356,18 @@
     <div class="gate-err" id="loginErr" role="alert"></div>
   </form>
 </div>
+<div class="gate" id="pwGate" hidden>
+  <form class="gate-box" id="pwForm" autocomplete="off">
+    <h1>비밀번호 변경</h1>
+    <p>새 비밀번호는 10자 이상이어야 합니다. 변경하면 다른 기기의 로그인은 해제됩니다.</p>
+    <label for="pwCur">현재 비밀번호</label><input id="pwCur" type="password" autocomplete="current-password" required>
+    <label for="pwNew">새 비밀번호</label><input id="pwNew" type="password" autocomplete="new-password" minlength="10" required>
+    <label for="pwNew2">새 비밀번호 확인</label><input id="pwNew2" type="password" autocomplete="new-password" minlength="10" required>
+    <button class="btn" id="pwSubmit" type="submit">변경</button>
+    <button class="btn ghost" id="pwCancel" type="button" style="margin-top:8px">취소</button>
+    <div class="gate-err" id="pwErr" role="alert"></div>
+  </form>
+</div>
 <!-- 아이콘 모음 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
@@ -428,7 +443,7 @@
       <button class="ibtn" data-toast="알림은 대시보드에서 확인할 수 있습니다." aria-label="알림"><svg class="i"><use href="#i-bell"/></svg><span class="badge">3</span></button>
       <button class="ibtn" data-toast="메일함은 준비 중입니다." aria-label="메일"><svg class="i"><use href="#i-mail"/></svg></button>
       <button class="ibtn" data-toast="도움말은 준비 중입니다." aria-label="도움말"><svg class="i"><use href="#i-help"/></svg></button>
-      <div class="user"><span id="userName">체험 계정<small id="userRole">관리자</small></span><div class="avatar" id="userAvatar" aria-hidden="true">체</div><button class="btn small ghost" id="logoutBtn" type="button">로그아웃</button></div>
+      <div class="user"><span id="userName">체험 계정<small id="userRole">관리자</small></span><div class="avatar" id="userAvatar" aria-hidden="true">체</div><button class="btn small ghost" id="pwOpenBtn" type="button">비밀번호 변경</button><button class="btn small ghost" id="logoutBtn" type="button">로그아웃</button></div>
     </header>
 
     <main class="content">
@@ -725,6 +740,23 @@
           <h2>AI가 읽을 수 있는 항목 <span class="hint" id="drvCount"></span></h2>
           <div class="drv-files" id="drvFiles"></div>
           <p class="hint">여기에 추가한 항목만 AI가 읽을 수 있습니다. Google 권한 정책상 선택하지 않은 파일은 볼 수 없습니다.</p>
+        </section>
+        <section class="card" id="profCard" hidden>
+          <h2>양식 설정 <span class="hint" id="profState"></span></h2>
+          <p class="hint">고객사 엑셀 양식(열 위치)을 AI가 읽고 제안합니다. 샘플 파일을 고르고 분석한 뒤, 미리보기를 확인하고 저장하세요. 숫자는 저장된 양식대로 코드가 계산합니다.</p>
+          <div class="drv-row">
+            <select id="profFile" style="max-width:340px"></select>
+            <button class="btn" id="profAnalyze" type="button">양식 분석</button>
+          </div>
+          <p class="hint" id="profNote"></p>
+          <div class="prof-box" id="profBox" hidden>
+            <div class="prof-sum" id="profSum"></div>
+            <label class="hint" for="profHalf">시간을 절반으로 환산할 프로젝트 (쉼표로 구분, 없으면 비움)</label>
+            <input type="text" id="profHalf" placeholder="예: PRJ-C, PRJ-D">
+            <div class="hint">미리보기 (일부)</div>
+            <pre class="prof-pre" id="profPreview"></pre>
+            <div class="drv-row"><button class="btn" id="profSave" type="button">이 양식으로 저장</button></div>
+          </div>
         </section>
       </section>
 
@@ -2174,7 +2206,7 @@ refreshTemplateSelect();
 /* ============ 로그인 / 내 드라이브 (프록시 /auth, /drive) ============ */
 (function () {
   'use strict';
-  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';              // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
+  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';                 // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
   const PROJECT_NUMBER = '578970727789';  // Google Cloud 프로젝트 번호
   const SKEY = 'airs.session.v1';
   const $ = (id) => document.getElementById(id);
@@ -2233,6 +2265,24 @@ refreshTemplateSelect();
     saveSession(); $('loginPw').value = '';
     if (location.search.includes('drive=')) enter(); else location.reload();
   });
+  /* ---- 비밀번호 변경 ---- */
+  const pwClose = () => { $('pwGate').hidden = true; ['pwCur', 'pwNew', 'pwNew2'].forEach((id) => { $(id).value = ''; }); $('pwErr').textContent = ''; };
+  $('pwOpenBtn').addEventListener('click', () => { pwClose(); $('pwGate').hidden = false; setTimeout(() => $('pwCur').focus(), 0); });
+  $('pwCancel').addEventListener('click', pwClose);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('pwGate').hidden) pwClose(); });
+  $('pwForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cur = $('pwCur').value, n1 = $('pwNew').value, n2 = $('pwNew2').value, err = $('pwErr'), btn = $('pwSubmit');
+    err.textContent = '';
+    if (n1.length < 10) { err.textContent = '새 비밀번호는 10자 이상이어야 합니다.'; return; }
+    if (n1 !== n2) { err.textContent = '새 비밀번호 확인이 일치하지 않습니다.'; return; }
+    if (n1 === cur) { err.textContent = '현재 비밀번호와 다른 비밀번호를 입력하세요.'; return; }
+    btn.disabled = true; btn.textContent = '변경 중...';
+    const r = await api('/auth', { action: 'change_password', current_password: cur, new_password: n1 });
+    btn.disabled = false; btn.textContent = '변경';
+    if (!r.ok) { err.textContent = r.error || '비밀번호를 변경하지 못했습니다.'; $('pwCur').value = ''; return; }
+    pwClose(); toast('비밀번호가 변경되었습니다.');
+  });
   $('logoutBtn').addEventListener('click', async () => {
     await api('/auth', { action: 'logout' });
     session = null; saveSession();
@@ -2264,12 +2314,60 @@ refreshTemplateSelect();
     if (!link.files.length) { const e = document.createElement('p'); e.className = 'hint'; e.textContent = !mg ? (c ? '대표 계정이 선택한 항목이 없습니다.' : '대표 계정이 아직 Google Drive를 연결하지 않았습니다.') : (c ? '선택한 항목이 없습니다. "파일·폴더 선택"을 눌러 추가하세요.' : '먼저 Google Drive를 연결하세요.'); box.append(e); }
     $('drvCount').textContent = link.files.length ? '(' + link.files.length + '개)' : '';
   }
+
+  /* ---- 양식 설정 (대표/관리자) ---- */
+  let profDraft = null;
+  const profFmt = (t) => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('ko-KR'); };
+  async function loadProfile() {
+    const card = $('profCard');
+    if (!canManage()) { card.hidden = true; return; }
+    card.hidden = false;
+    const g = await api('/profile', { action: 'get' });
+    $('profState').textContent = g.ok ? (g.configured ? '(저장됨' + (g.updated_at ? ' · ' + profFmt(g.updated_at) : '') + ')' : '(저장된 양식 없음 · 기본 양식 사용)') : '';
+    const sel = $('profFile'); sel.innerHTML = '';
+    const add = (id, name) => { const o = document.createElement('option'); o.value = id; o.textContent = name; sel.append(o); };
+    for (const f of link.files) {
+      if (f.mimeType === 'application/vnd.google-apps.folder') {
+        const r = await api('/profile', { action: 'list', folder_id: f.id });
+        if (r.ok && Array.isArray(r.files)) r.files.forEach((x) => add(x.file_id, '📁 ' + (f.name || '') + ' / ' + x.name));
+      } else if (/spreadsheet|excel/i.test(f.mimeType || '')) add(f.id, '📄 ' + (f.name || f.id));
+    }
+    if (!sel.options.length) { const o = document.createElement('option'); o.value = ''; o.textContent = '분석할 엑셀 파일이 없습니다'; sel.append(o); }
+    $('profAnalyze').disabled = !sel.value;
+  }
+  $('profAnalyze').addEventListener('click', async () => {
+    const fid = $('profFile').value; if (!fid || !canManage()) return;
+    const btn = $('profAnalyze'); btn.disabled = true; btn.textContent = '분석 중...';
+    $('profNote').textContent = 'AI가 파일 구조를 읽고 있습니다. 최대 1분 정도 걸릴 수 있습니다.'; $('profBox').hidden = true; profDraft = null;
+    const r = await api('/profile', { action: 'analyze', file_id: fid });
+    btn.disabled = false; btn.textContent = '양식 분석';
+    if (!r.ok || !r.profile) { $('profNote').textContent = r.error || '양식을 분석하지 못했습니다.'; return; }
+    profDraft = r.profile;
+    const c = r.profile.cols || {};
+    $('profNote').textContent = '분석이 끝났습니다. 아래 미리보기를 확인하세요.';
+    $('profSum').textContent = '작업일지 시트: "' + (r.profile.sheet_regex || '전체') + '" · 프로젝트 열 ' + (c.prj || '-') + ' · 양품 열 ' + (c.good || '-') + ' · 불량 열 ' + (c.defect || '-') + ' · Loss 열 ' + (c.loss || '-') + ' · 비가동 열 ' + (c.down || '-');
+    $('profHalf').value = ((r.profile.options || {}).share_half || []).join(', ');
+    $('profPreview').textContent = r.preview || '';
+    $('profBox').hidden = false;
+  });
+  $('profSave').addEventListener('click', async () => {
+    if (!profDraft || !canManage()) return;
+    const half = $('profHalf').value.split(',').map((x) => x.trim()).filter(Boolean);
+    const p = JSON.parse(JSON.stringify(profDraft));
+    p.options = Object.assign({}, p.options, { share_half: half });
+    if (!confirm('이 양식을 저장할까요? 이후 AI가 이 양식대로 엑셀을 읽습니다.')) return;
+    const btn = $('profSave'); btn.disabled = true;
+    const r = await api('/profile', { action: 'save', profile_json: JSON.stringify(p) });
+    btn.disabled = false;
+    if (!r.ok) { toast(r.error || '저장하지 못했습니다.'); return; }
+    toast('양식을 저장했습니다.'); $('profBox').hidden = true; profDraft = null; $('profNote').textContent = ''; loadProfile();
+  });
   async function loadDrive() {
     $('drvState').textContent = '상태 확인 중...';
     const r = await api('/drive', { action: 'status' });
     if (r.ok) link = { connected: !!r.connected, expired: !!r.expired, google_email: r.google_email || '', files: Array.isArray(r.files) ? r.files : [] };
     else $('drvState').textContent = r.error || '상태를 가져오지 못했습니다.';
-    if (r.ok) renderDrive();
+    if (r.ok) { renderDrive(); loadProfile(); }
   }
   const toast = (m) => { if (window.__toast) window.__toast(m); };
   async function startConnect() {
