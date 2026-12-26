@@ -751,6 +751,7 @@
           <p class="hint">샘플 엑셀 파일을 고르고 "양식 분석"을 누르면 AI가 파일 구조를 읽고 읽는 방법을 제안합니다. 미리보기를 보고 틀린 곳은 말로 적어 고친 뒤 저장하세요. 숫자 계산은 AI가 아니라 저장된 양식대로 프로그램이 합니다.</p>
           <div class="drv-row">
             <select id="profFile" style="max-width:340px"></select>
+            <button class="btn small ghost" id="profReload" type="button" title="폴더에 새 파일을 올렸다면 눌러 주세요">목록 새로고침</button>
             <button class="btn" id="profAnalyze" type="button">양식 분석</button>
             <button class="btn small ghost" id="profEditSaved" type="button" hidden>저장된 양식 수정</button>
           </div>
@@ -2221,7 +2222,7 @@ refreshTemplateSelect();
 /* ============ 로그인 / 내 드라이브 (프록시 /auth, /drive) ============ */
 (function () {
   'use strict';
-  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';                 // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
+  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';              // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
   const PROJECT_NUMBER = '578970727789';  // Google Cloud 프로젝트 번호
   const SKEY = 'airs.session.v1';
   const $ = (id) => document.getElementById(id);
@@ -2454,7 +2455,7 @@ refreshTemplateSelect();
     profSaved = g.ok && g.configured && g.profile ? g.profile : null;
     $('profEditSaved').hidden = !profSaved;
     $('profState').textContent = g.ok ? (g.configured ? '(저장됨' + (g.updated_at ? ' · ' + profFmt(g.updated_at) : '') + ')' : '(저장된 양식 없음 · 기본 양식 사용)') : '';
-    const sel = $('profFile'); sel.innerHTML = '';
+    const sel = $('profFile'); const keep = sel.value; sel.innerHTML = '';
     const add = (id, name) => { const o = document.createElement('option'); o.value = id; o.textContent = name; sel.append(o); };
     for (const f of link.files) {
       if (f.mimeType === 'application/vnd.google-apps.folder') {
@@ -2463,8 +2464,10 @@ refreshTemplateSelect();
       } else if (/spreadsheet|excel/i.test(f.mimeType || '')) add(f.id, '📄 ' + (f.name || f.id));
     }
     if (!sel.options.length) { const o = document.createElement('option'); o.value = ''; o.textContent = '분석할 엑셀 파일이 없습니다'; sel.append(o); }
+    if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
     $('profAnalyze').disabled = !sel.value;
   }
+  $('profReload').addEventListener('click', async () => { const b = $('profReload'); b.disabled = true; b.textContent = '불러오는 중...'; await loadProfile(); b.disabled = false; b.textContent = '목록 새로고침'; });
   $('profAnalyze').addEventListener('click', async () => {
     const fid = $('profFile').value; if (!fid || !canManage()) return;
     const btn = $('profAnalyze'); btn.disabled = true; btn.textContent = '분석 중...';
@@ -2537,11 +2540,11 @@ refreshTemplateSelect();
     if (!canManage()) { toast('대표 계정만 변경할 수 있습니다.'); return; }
     if (!confirm('Google Drive 연결을 해제할까요? 선택한 항목 목록도 삭제됩니다.')) return;
     const r = await api('/drive', { action: 'disconnect' });
-    if (r.ok) { link = { connected: false, google_email: '', files: [] }; renderDrive(); toast('연결을 해제했습니다.'); } else toast(r.error || '해제하지 못했습니다.');
+    if (r.ok) { link = { connected: false, google_email: '', files: [] }; renderDrive(); loadProfile(); toast('연결을 해제했습니다.'); } else toast(r.error || '해제하지 못했습니다.');
   });
   async function saveFiles(files) {
     const r = await api('/drive', { action: 'save_files', files });
-    if (r.ok) { link.files = r.files || []; renderDrive(); return true; }
+    if (r.ok) { link.files = r.files || []; renderDrive(); loadProfile(); return true; }
     toast(r.error || '저장하지 못했습니다.'); return false;
   }
   $('drvFiles').addEventListener('click', (e) => {
