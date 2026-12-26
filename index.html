@@ -746,6 +746,16 @@
           <div class="drv-files" id="drvFiles"></div>
           <p class="hint">여기에 추가한 항목만 AI가 읽을 수 있습니다. Google 권한 정책상 선택하지 않은 파일은 볼 수 없습니다.</p>
         </section>
+        <section class="card" id="shareCard" hidden>
+          <h2>폴더 공유 안내</h2>
+          <p class="hint">폴더를 AI가 읽게 하려면 아래 서비스 계정 이메일을 그 폴더의 <b>뷰어</b>로 공유해야 합니다. Google Drive에서 폴더를 오른쪽 클릭 → 공유 → 이메일 입력 → 권한 "뷰어" → "알림 보내기"는 끄고 공유하세요.</p>
+          <div class="drv-row">
+            <input type="text" id="shareEmail" readonly placeholder="서비스 계정 이메일을 불러오는 중..." style="max-width:420px">
+            <button class="btn small" id="shareCopy" type="button">복사</button>
+            <button class="btn small ghost" id="shareCheck" type="button">공유 확인</button>
+          </div>
+          <div class="prof-sum" id="shareResult"></div>
+        </section>
         <section class="card" id="profCard" hidden>
           <h2>양식 설정 <span class="hint" id="profState"></span></h2>
           <p class="hint">샘플 엑셀 파일을 고르고 "양식 분석"을 누르면 AI가 파일 구조를 읽고 읽는 방법을 제안합니다. 미리보기를 보고 틀린 곳은 말로 적어 고친 뒤 저장하세요. 숫자 계산은 AI가 아니라 저장된 양식대로 프로그램이 합니다.</p>
@@ -2222,7 +2232,7 @@ refreshTemplateSelect();
 /* ============ 로그인 / 내 드라이브 (프록시 /auth, /drive) ============ */
 (function () {
   'use strict';
-  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';              // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
+  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';               // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
   const PROJECT_NUMBER = '578970727789';  // Google Cloud 프로젝트 번호
   const SKEY = 'airs.session.v1';
   const $ = (id) => document.getElementById(id);
@@ -2447,22 +2457,29 @@ refreshTemplateSelect();
   const getCur = () => ($('profAdv').open ? collectEditor() : profCur);
   function setCur(p) { profCur = p; renderEditor(p); summarize(p); }
   function openEditor(pr, what) { setCur(pr); $('profWhat').textContent = what; $('profDiff').innerHTML = ''; $('profInstr').value = ''; $('profAdv').open = false; $('profPreview').textContent = '아직 미리보기가 없습니다.'; $('profBox').hidden = false; }
+  let profSeq = 0;
   async function loadProfile() {
+    const my = ++profSeq;
     const card = $('profCard');
     if (!canManage()) { card.hidden = true; return; }
     card.hidden = false;
     const g = await api('/profile', { action: 'get' });
+    if (my !== profSeq) return;
     profSaved = g.ok && g.configured && g.profile ? g.profile : null;
     $('profEditSaved').hidden = !profSaved;
     $('profState').textContent = g.ok ? (g.configured ? '(저장됨' + (g.updated_at ? ' · ' + profFmt(g.updated_at) : '') + ')' : '(저장된 양식 없음 · 기본 양식 사용)') : '';
-    const sel = $('profFile'); const keep = sel.value; sel.innerHTML = '';
-    const add = (id, name) => { const o = document.createElement('option'); o.value = id; o.textContent = name; sel.append(o); };
+    const items = [], seen = new Set();
+    const push = (id, name, mod) => { if (!id || seen.has(id)) return; seen.add(id); items.push({ id, name, mod }); };
     for (const f of link.files) {
       if (f.mimeType === 'application/vnd.google-apps.folder') {
         const r = await api('/profile', { action: 'list', folder_id: f.id });
-        if (r.ok && Array.isArray(r.files)) r.files.forEach((x) => add(x.file_id, '📁 ' + (f.name || '') + ' / ' + x.name));
-      } else if (/spreadsheet|excel/i.test(f.mimeType || '')) add(f.id, '📄 ' + (f.name || f.id));
+        if (my !== profSeq) return;
+        if (r.ok && Array.isArray(r.files)) r.files.forEach((x) => push(x.file_id, '📁 ' + (f.name || '') + ' / ' + x.name, x.modified));
+      } else if (/spreadsheet|excel/i.test(f.mimeType || '')) push(f.id, '📄 ' + (f.name || f.id), '');
     }
+    const cnt = {}; items.forEach((i) => { cnt[i.name] = (cnt[i.name] || 0) + 1; });
+    const sel = $('profFile'); const keep = sel.value; sel.innerHTML = '';
+    items.forEach((i) => { const o = document.createElement('option'); o.value = i.id; o.textContent = i.name + (cnt[i.name] > 1 && i.mod ? ' (' + profFmt(i.mod) + ')' : ''); sel.append(o); });
     if (!sel.options.length) { const o = document.createElement('option'); o.value = ''; o.textContent = '분석할 엑셀 파일이 없습니다'; sel.append(o); }
     if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
     $('profAnalyze').disabled = !sel.value;
@@ -2520,12 +2537,41 @@ refreshTemplateSelect();
     if (!r.ok) { toast(r.error || '저장하지 못했습니다.'); $('profWhat').textContent = '⚠ ' + (r.error || '저장하지 못했습니다.'); return; }
     toast('양식을 저장했습니다.'); $('profBox').hidden = true; $('profNote').textContent = ''; loadProfile();
   });
+  /* ---- 폴더 공유 안내 ---- */
+  let shareLoaded = false;
+  async function loadShare() {
+    const card = $('shareCard');
+    if (!canManage()) { card.hidden = true; return; }
+    card.hidden = false;
+    if (shareLoaded) return;
+    const r = await api('/profile', { action: 'info' });
+    if (r.ok && r.service_email) { $('shareEmail').value = r.service_email; shareLoaded = true; }
+    else $('shareEmail').placeholder = '이메일을 불러오지 못했습니다. 관리자에게 문의하세요.';
+  }
+  $('shareCopy').addEventListener('click', async () => {
+    const i = $('shareEmail'); if (!i.value) return;
+    try { await navigator.clipboard.writeText(i.value); toast('이메일을 복사했습니다.'); }
+    catch (e) { i.select(); try { document.execCommand('copy'); toast('이메일을 복사했습니다.'); } catch (e2) { toast('직접 복사해 주세요.'); } }
+  });
+  $('shareCheck').addEventListener('click', async () => {
+    const box = $('shareResult'); box.innerHTML = '';
+    const add = (t) => { const d = document.createElement('div'); d.textContent = t; box.append(d); };
+    const folders = link.files.filter((f) => f.mimeType === 'application/vnd.google-apps.folder');
+    if (!folders.length) { add('등록한 폴더가 없습니다. "파일·폴더 선택"으로 폴더를 먼저 추가하세요.'); return; }
+    const btn = $('shareCheck'); btn.disabled = true; btn.textContent = '확인 중...';
+    for (const f of folders) {
+      const r = await api('/profile', { action: 'list', folder_id: f.id });
+      if (r.ok) add('✅ ' + (f.name || f.id) + ': 공유되어 있습니다 (파일 ' + (r.count != null ? r.count : (r.files || []).length) + '개)');
+      else add('⚠ ' + (f.name || f.id) + ': 아직 공유되지 않았거나 읽지 못했습니다. 위 이메일로 공유했는지 확인해 주세요.');
+    }
+    btn.disabled = false; btn.textContent = '공유 확인';
+  });
   async function loadDrive() {
     $('drvState').textContent = '상태 확인 중...';
     const r = await api('/drive', { action: 'status' });
     if (r.ok) link = { connected: !!r.connected, expired: !!r.expired, google_email: r.google_email || '', files: Array.isArray(r.files) ? r.files : [] };
     else $('drvState').textContent = r.error || '상태를 가져오지 못했습니다.';
-    if (r.ok) { renderDrive(); loadProfile(); }
+    if (r.ok) { renderDrive(); loadProfile(); loadShare(); }
   }
   const toast = (m) => { if (window.__toast) window.__toast(m); };
   async function startConnect() {
