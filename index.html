@@ -758,10 +758,14 @@
         </section>
         <section class="card" id="profCard" hidden>
           <h2>양식 설정 <span class="hint" id="profState"></span></h2>
-          <p class="hint">샘플 엑셀 파일을 고르고 "양식 분석"을 누르면 AI가 파일 구조를 읽고 읽는 방법을 제안합니다. 미리보기를 보고 틀린 곳은 말로 적어 고친 뒤 저장하세요. 숫자 계산은 AI가 아니라 저장된 양식대로 프로그램이 합니다.</p>
+          <p class="hint">AI가 읽을 엑셀 파일이 어떤 내용인지 간단히 적고 샘플 파일을 고른 뒤 "양식 분석"을 누르세요. AI가 파일을 보고 읽는 방법(표)을 만들어 줍니다. 미리보기를 보고 틀린 곳은 말로 고친 뒤 저장하세요. 합계·비율 같은 계산은 저장된 표의 원본 숫자를 바탕으로 합니다.</p>
           <div class="drv-row">
             <select id="profFile" style="max-width:340px"></select>
             <button class="btn small ghost" id="profReload" type="button" title="폴더에 새 파일을 올렸다면 눌러 주세요">목록 새로고침</button>
+          </div>
+          <div class="prof-h">읽을 데이터 설명 <span class="hint">(선택)</span></div>
+          <textarea id="profDesc" rows="3" maxlength="600" placeholder="예) 일별 생산 실적(호기별 생산, 양품, 불량)과 완제품 재고 현황을 보고 싶어요. / 비워 두면 AI가 파일에서 중요한 표를 골라요."></textarea>
+          <div class="drv-row">
             <button class="btn" id="profAnalyze" type="button">양식 분석</button>
             <button class="btn small ghost" id="profEditSaved" type="button" hidden>저장된 양식 수정</button>
           </div>
@@ -773,14 +777,9 @@
             <div class="prof-h">미리보기 <span class="hint">(이 양식으로 파일을 읽은 결과)</span></div>
             <pre class="prof-pre" id="profPreview">아직 미리보기가 없습니다.</pre>
             <div class="prof-h">틀린 곳이 있나요?</div>
-            <textarea id="profInstr" rows="2" maxlength="400" placeholder="예) 불량 합계 열이 한 칸 오른쪽이야. / PRJ-C와 PRJ-D는 설비를 같이 쓰니까 시간을 절반으로 계산해 줘."></textarea>
+            <textarea id="profInstr" rows="2" maxlength="400" placeholder="예) 불량 열이 한 칸 오른쪽이야. / 원재료 열도 읽어 줘. / 합계 줄은 빼 줘."></textarea>
             <div class="drv-row"><button class="btn small" id="profRefine" type="button">수정 요청 반영</button></div>
             <div class="prof-sum" id="profDiff"></div>
-            <details id="profAdv">
-              <summary class="hint" style="cursor:pointer">고급: 열 위치를 직접 고치기</summary>
-              <div id="profEdit"></div>
-              <div class="drv-row"><button class="btn small ghost" id="profRefresh" type="button">직접 고친 내용으로 미리보기</button></div>
-            </details>
             <div class="drv-row"><button class="btn" id="profSave" type="button">이 양식으로 저장</button></div>
           </div>
         </section>
@@ -2232,7 +2231,7 @@ refreshTemplateSelect();
 /* ============ 로그인 / 내 드라이브 (프록시 /auth, /drive) ============ */
 (function () {
   'use strict';
-  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';               // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
+  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';                   // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
   const PROJECT_NUMBER = '578970727789';  // Google Cloud 프로젝트 번호
   const SKEY = 'airs.session.v1';
   const $ = (id) => document.getElementById(id);
@@ -2342,121 +2341,66 @@ refreshTemplateSelect();
   }
 
   /* ---- 양식 설정 (대표/관리자) ---- */
-  let profSaved = null, profFileId = '';
+  let profSaved = null, profFileId = '', profCur = null;
   const profFmt = (t) => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('ko-KR'); };
-  const COLS = [['proc', '공정'], ['prj', '프로젝트 (필수)'], ['spec', '사양'], ['area', '적용부위'], ['side', '구분 (LH/RH 등)'], ['start', '시작 시각'], ['end', '종료 시각'], ['avail', '가용시간'], ['good', '양품수량 (필수)'], ['as', 'A/S 수량'], ['defect', '불량 합계 (필수)'], ['loss', 'Loss 합계'], ['down', '비가동 합계'], ['ach', '달성율']];
-  const TYPES = [['defect', '불량 유형별 열'], ['loss', 'Loss 유형별 열'], ['down', '비가동 유형별 열']];
-  const pe = (id) => $('pf_' + id);
-  function fld(parent, id, label, val, ph, cls) {
-    const w = document.createElement('div'); w.className = 'prof-f' + (cls ? ' ' + cls : '');
-    const l = document.createElement('label'); l.htmlFor = 'pf_' + id; l.textContent = label;
-    const i = document.createElement('input'); i.type = 'text'; i.id = 'pf_' + id; i.value = val == null ? '' : String(val); if (ph) i.placeholder = ph;
-    w.append(l, i); parent.append(w); return i;
-  }
-  function head(parent, t, hint) {
-    const h = document.createElement('div'); h.className = 'prof-h'; h.textContent = t; parent.append(h);
-    if (hint) { const x = document.createElement('div'); x.className = 'hint'; x.textContent = hint; parent.append(x); }
-  }
-  function grid(parent, wide) { const g = document.createElement('div'); g.className = 'prof-grid' + (wide ? ' wide' : ''); parent.append(g); return g; }
-  function renderEditor(pr) {
-    const box = $('profEdit'); box.innerHTML = '';
-    const c = pr.cols || {}, t = pr.types || {}, o = pr.options || {}, per = pr.period || {}, row = pr.row || {};
-    const hm = (pr.header && pr.header.match) || {};
-    head(box, '1. 시트와 머릿글', '엑셀 열 문자(A, B, … AA, AB)로 적습니다. 열 문자는 엑셀 화면 맨 위 알파벳입니다.');
-    let g = grid(box, true);
-    fld(g, 'sheet_regex', '작업일지 시트 이름에 들어 있는 글자', pr.sheet_regex || '', '예: 작업일지');
-    fld(g, 'header', '머릿글 확인용 (열=글자, 쉼표로 구분)', Object.entries(hm).map(([k, v]) => k + '=' + v).join(', '), '예: G=Project, M=시작');
-    head(box, '2. 날짜');
-    g = grid(box, true);
-    const wsel = document.createElement('div'); wsel.className = 'prof-f';
-    const wl = document.createElement('label'); wl.htmlFor = 'pf_ptype'; wl.textContent = '날짜가 적힌 방식';
-    const sel = document.createElement('select'); sel.id = 'pf_ptype';
-    [['year_month_cells', '연·월은 시트 위쪽에, 일은 행마다'], ['date_col', '행마다 날짜가 한 열에 있음']].forEach(([v, n]) => { const op = document.createElement('option'); op.value = v; op.textContent = n; sel.append(op); });
-    sel.value = per.type === 'date_col' ? 'date_col' : 'year_month_cells'; wsel.append(wl, sel); g.append(wsel);
-    const g2 = grid(box);
-    fld(g2, 'year_col', '연도 열', per.year_col, 'C'); fld(g2, 'year_regex', '연도 읽는 규칙', per.year_regex, '^(\\d{4})\\s*년'); fld(g2, 'month_col', '월 열', per.month_col, 'D'); fld(g2, 'day_col', '일 열', pr.day_col, 'D'); fld(g2, 'date_col', '날짜 열', per.col, 'C');
-    const sync = () => { const ym = sel.value === 'year_month_cells'; ['year_col', 'year_regex', 'month_col', 'day_col'].forEach((k) => { pe(k).parentNode.hidden = !ym; }); pe('date_col').parentNode.hidden = ym; };
-    sel.addEventListener('change', sync); sync();
-    head(box, '3. 항목별 열', '양식에 없는 항목은 비워 두세요.');
-    g = grid(box);
-    COLS.forEach(([k, n]) => fld(g, 'c_' + k, n, c[k], ''));
-    fld(g, 'worker', '작업자', pr.worker_col, '');
-    head(box, '4. 유형별 열 (여러 개는 쉼표로, 합계 열은 제외)');
-    g = grid(box, true);
-    TYPES.forEach(([k, n]) => fld(g, 't_' + k, n, (t[k] || []).join(', '), '예: T, U, V'));
-    head(box, '5. 행 판별');
-    g = grid(box, true);
-    fld(g, 'row_text', '공정·프로젝트가 적힌 열 (쉼표)', (row.text_cols || []).join(', '), '예: F, G');
-    fld(g, 'row_req', '값이 있어야 작업 행으로 보는 열 (쉼표)', (row.required_cols || []).join(', '), '예: M');
-    head(box, '6. 옵션');
-    g = grid(box, true);
-    fld(g, 'half', '설비를 함께 쓰는 프로젝트 (시간을 절반씩 나눠 계산, 쉼표)', (o.share_half || []).join(', '), '예: PRJ-C, PRJ-D');
-    const ws = document.createElement('div'); ws.className = 'prof-f';
-    const al = document.createElement('label'); al.htmlFor = 'pf_ach'; al.textContent = '달성율 표기';
-    const as = document.createElement('select'); as.id = 'pf_ach';
-    [['100', '소수로 저장됨 (0.85 = 85%)'], ['1', '이미 %로 저장됨 (85 = 85%)']].forEach(([v, n]) => { const op = document.createElement('option'); op.value = v; op.textContent = n; as.append(op); });
-    as.value = String(o.ach_scale === 1 ? 1 : 100); ws.append(al, as); g.append(ws);
-  }
-  const L = (id) => pe(id).value.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean);
-  function collectEditor() {
-    const p = { version: 1 };
-    p.sheet_regex = pe('sheet_regex').value.trim();
-    const m = {}; pe('header').value.split(',').forEach((x) => { const i = x.indexOf('='); if (i > 0) { const k = x.slice(0, i).trim().toUpperCase(), v = x.slice(i + 1).trim(); if (k && v) m[k] = v; } });
-    if (Object.keys(m).length) p.header = { match: m };
-    const U = (id) => pe(id).value.trim().toUpperCase();
-    if (pe('ptype').value === 'date_col') p.period = { type: 'date_col', col: U('date_col') };
-    else { p.period = { type: 'year_month_cells', year_col: U('year_col'), year_regex: pe('year_regex').value.trim(), month_col: U('month_col') }; p.day_col = U('day_col'); }
-    if (U('worker')) p.worker_col = U('worker');
-    const row = {}; if (L('row_text').length) row.text_cols = L('row_text'); if (L('row_req').length) row.required_cols = L('row_req');
-    if (Object.keys(row).length) p.row = row;
-    p.cols = {}; COLS.forEach(([k]) => { const v = U('c_' + k); if (v) p.cols[k] = v; });
-    p.types = {}; TYPES.forEach(([k]) => { p.types[k] = L('t_' + k); });
-    p.options = { share_half: pe('half').value.split(',').map((x) => x.trim()).filter(Boolean), ach_scale: pe('ach').value === '1' ? 1 : 100 };
-    return p;
-  }
-  let profCur = null;
-  const colLbl = (k) => (COLS.find((c) => c[0] === k) || [k, k])[1].replace(' (필수)', '');
-  function summarize(p) {
-    const box = $('profSum'); box.innerHTML = '';
-    const add = (t) => { const d = document.createElement('div'); d.textContent = t; box.append(d); };
-    const per = p.period || {};
-    add('읽을 시트: 이름에 "' + (p.sheet_regex || '') + '"이(가) 들어 있는 시트');
-    add('날짜: ' + (per.type === 'date_col' ? (per.col || '?') + '열에 행마다 날짜가 있음' : '연도 ' + (per.year_col || '?') + '열 · 월 ' + (per.month_col || '?') + '열 · 일 ' + (p.day_col || '?') + '열'));
-    const c = p.cols || {};
-    add(COLS.filter(([k]) => c[k]).map(([k]) => colLbl(k) + ' ' + c[k] + '열').join(' · '));
-    const t = p.types || {};
-    TYPES.forEach(([k, n]) => { if ((t[k] || []).length) add(n + ': ' + t[k].join(', ')); });
-    const sh = (p.options || {}).share_half || [];
-    add('설비를 함께 쓰는 프로젝트(시간 절반 계산): ' + (sh.length ? sh.join(', ') : '없음'));
-  }
-  const flat = (o, pre, out) => {
-    for (const k of Object.keys(o || {})) {
-      const v = o[k], key = pre ? pre + '.' + k : k;
-      if (Array.isArray(v)) out[key] = v.join(', ');
-      else if (v && typeof v === 'object') { if (key === 'header.match') out[key] = Object.entries(v).map(([a, b]) => a + '=' + b).join(', '); else flat(v, key, out); }
-      else out[key] = v == null ? '' : String(v);
-    }
+  const isV2 = (p) => !!p && p.version === 2 && Array.isArray(p.tables);
+  const KEYLBL = { description: '표 설명', sheet_regex: '읽을 시트', header: '머릿글 확인 기준', context: '표 위쪽 값', date: '날짜 읽는 방법', skip_regex: '합계 줄 제외 규칙', require: '값이 있어야 하는 열' };
+  const dateLbl = (d) => {
+    if (!d) return '';
+    if (d.value) { const i = String(d.value).indexOf(':'), k = String(d.value).slice(0, i), n = String(d.value).slice(i + 1); return k === 'ctx' ? '표 위쪽의 "' + n + '" 값' : '"' + n + '" 열'; }
+    return d.year || d.month || d.day ? '연·월·일 값을 조합' : '';
+  };
+  const tableStats = (text) => {
+    const out = {};
+    String(text || '').split(/^## 표: /m).slice(1).forEach((b) => {
+      const name = b.split('\n')[0].split(' — ')[0].trim(), r = b.match(/읽은 행 수: (\d+)/), p = b.match(/기간: ([^\n]+)/);
+      out[name] = { rows: r ? r[1] : '', period: p ? p[1] : '' };
+    });
     return out;
   };
-  const pathLbl = (k) => {
-    if (k.startsWith('cols.')) return colLbl(k.slice(5)) + ' 열';
-    if (k.startsWith('types.')) return (TYPES.find((x) => x[0] === k.slice(6)) || [0, k])[1];
-    const m = { sheet_regex: '읽을 시트 이름 글자', 'options.share_half': '설비를 함께 쓰는 프로젝트', 'options.ach_scale': '달성율 표기', day_col: '일 열', worker_col: '작업자 열', 'header.match': '머릿글 확인용', 'period.type': '날짜 방식', 'period.year_col': '연도 열', 'period.month_col': '월 열', 'period.col': '날짜 열', 'period.year_regex': '연도 읽는 규칙', 'row.text_cols': '문자 열', 'row.required_cols': '필수 열' };
-    return m[k] || k;
-  };
+  function summarize(p, preview) {
+    const box = $('profSum'); box.innerHTML = '';
+    if (!isV2(p)) { const d = document.createElement('div'); d.textContent = '이전 방식으로 저장된 양식입니다. 읽을 데이터 설명을 적고 "양식 분석"을 눌러 새 방식으로 다시 만들어 주세요.'; box.append(d); return; }
+    const st = tableStats(preview);
+    p.tables.forEach((t) => {
+      const w = document.createElement('div'); w.style.margin = '0 0 10px';
+      const h = document.createElement('div'); h.style.fontWeight = '700'; h.textContent = t.name; w.append(h);
+      const add = (txt) => { const d = document.createElement('div'); d.textContent = txt; w.append(d); };
+      if (t.description) add(t.description);
+      const s = st[t.name]; if (s && s.rows) add('읽은 행 수 ' + s.rows + (s.period ? ' · 기간 ' + s.period : ''));
+      const dl = dateLbl(t.date); if (dl) add('날짜: ' + dl);
+      add('읽는 열 (' + t.columns.length + '개): ' + t.columns.map((c) => c.name + '(' + c.col + ')').join(' · '));
+      box.append(w);
+    });
+  }
   function diffLines(a, b) {
-    const x = flat(a, '', {}), y = flat(b, '', {}), out = [];
-    new Set([...Object.keys(x), ...Object.keys(y)]).forEach((k) => { if (k === 'version') return; if ((x[k] || '') !== (y[k] || '')) out.push(pathLbl(k) + ': ' + (x[k] || '(없음)') + ' → ' + (y[k] || '(없음)')); });
+    const out = []; if (!isV2(a) || !isV2(b)) return out;
+    const A = new Map(a.tables.map((t) => [t.name, t])), B = new Map(b.tables.map((t) => [t.name, t]));
+    A.forEach((t, n) => { if (!B.has(n)) out.push('표 삭제: ' + n); });
+    B.forEach((t, n) => {
+      const o = A.get(n); if (!o) { out.push('표 추가: ' + n + ' (열 ' + t.columns.length + '개)'); return; }
+      const oc = new Map(o.columns.map((c) => [c.name, c])), nc = new Map(t.columns.map((c) => [c.name, c]));
+      oc.forEach((c, k) => { if (!nc.has(k)) out.push(n + ': 열 삭제 — ' + k); });
+      nc.forEach((c, k) => {
+        const x = oc.get(k);
+        if (!x) { out.push(n + ': 열 추가 — ' + k + '(' + c.col + ')'); return; }
+        const ch = [];
+        if (x.col !== c.col) ch.push(x.col + '열 → ' + c.col + '열');
+        if (x.type !== c.type) ch.push('형식 ' + x.type + ' → ' + c.type);
+        if (!!x.fill !== !!c.fill) ch.push('병합 셀 채우기 ' + (c.fill ? '켬' : '끔'));
+        if (ch.length) out.push(n + ': ' + k + ' — ' + ch.join(', '));
+      });
+      Object.keys(KEYLBL).forEach((k) => { if (JSON.stringify(o[k] == null ? null : o[k]) !== JSON.stringify(t[k] == null ? null : t[k])) out.push(n + ': ' + KEYLBL[k] + ' 변경'); });
+    });
     return out;
   }
   function showDiff(lines) {
     const box = $('profDiff'); box.innerHTML = '';
-    const h = document.createElement('div'); h.textContent = lines.length ? '바뀐 부분' : '바뀐 부분이 없습니다.'; h.style.fontWeight = '700'; box.append(h);
+    const h = document.createElement('div'); h.textContent = lines.length ? '바뀐 부분' : '바뀐 부분이 없습니다. 요청이 양식과 관계없거나 이해하지 못했을 수 있어요. 표현을 바꿔 다시 적어 보세요.'; h.style.fontWeight = '700'; box.append(h);
     lines.forEach((t) => { const d = document.createElement('div'); d.textContent = '• ' + t; box.append(d); });
   }
-  const getCur = () => ($('profAdv').open ? collectEditor() : profCur);
-  function setCur(p) { profCur = p; renderEditor(p); summarize(p); }
-  function openEditor(pr, what) { setCur(pr); $('profWhat').textContent = what; $('profDiff').innerHTML = ''; $('profInstr').value = ''; $('profAdv').open = false; $('profPreview').textContent = '아직 미리보기가 없습니다.'; $('profBox').hidden = false; }
+  function showPreview(text) { $('profPreview').textContent = text || ''; if (profCur) summarize(profCur, text); }
+  function openEditor(pr, what) { profCur = pr; $('profWhat').textContent = what; $('profDiff').innerHTML = ''; $('profInstr').value = ''; $('profPreview').textContent = '아직 미리보기가 없습니다.'; summarize(pr, ''); $('profBox').hidden = false; }
   let profSeq = 0;
   async function loadProfile() {
     const my = ++profSeq;
@@ -2467,7 +2411,7 @@ refreshTemplateSelect();
     if (my !== profSeq) return;
     profSaved = g.ok && g.configured && g.profile ? g.profile : null;
     $('profEditSaved').hidden = !profSaved;
-    $('profState').textContent = g.ok ? (g.configured ? '(저장됨' + (g.updated_at ? ' · ' + profFmt(g.updated_at) : '') + ')' : '(저장된 양식 없음 · 기본 양식 사용)') : '';
+    $('profState').textContent = g.ok ? (g.configured ? '(저장됨' + (g.updated_at ? ' · ' + profFmt(g.updated_at) : '') + (profSaved && !isV2(profSaved) ? ' · 이전 방식' : '') + ')' : '(저장된 양식 없음 · 기본 양식 사용)') : '';
     const items = [], seen = new Set();
     const push = (id, name, mod) => { if (!id || seen.has(id)) return; seen.add(id); items.push({ id, name, mod }); };
     for (const f of link.files) {
@@ -2489,50 +2433,42 @@ refreshTemplateSelect();
     const fid = $('profFile').value; if (!fid || !canManage()) return;
     const btn = $('profAnalyze'); btn.disabled = true; btn.textContent = '분석 중...';
     $('profNote').textContent = 'AI가 파일 구조를 읽고 있습니다. 최대 1분 정도 걸릴 수 있습니다.'; $('profBox').hidden = true;
-    const r = await api('/profile', { action: 'analyze', file_id: fid });
+    const r = await api('/profile', { action: 'analyze', file_id: fid, description: $('profDesc').value.trim() });
     btn.disabled = false; btn.textContent = '양식 분석';
-    if (!r.ok || !r.profile) { $('profNote').textContent = r.error || '양식을 분석하지 못했습니다.'; return; }
+    if (!r.ok || !isV2(r.profile)) { $('profNote').textContent = r.error || '양식을 분석하지 못했습니다.'; return; }
     profFileId = fid; $('profNote').textContent = '';
     openEditor(r.profile, 'AI가 제안한 양식입니다. 미리보기를 확인하고, 틀린 곳이 있으면 아래에 적어 주세요.');
-    $('profPreview').textContent = r.preview || '';
+    showPreview(r.preview);
   });
   $('profEditSaved').addEventListener('click', () => {
     if (!profSaved) return;
+    if (!isV2(profSaved)) { $('profNote').textContent = '이전 방식으로 저장된 양식은 고칠 수 없습니다. 읽을 데이터 설명을 적고 "양식 분석"으로 새로 만들어 주세요.'; return; }
     profFileId = $('profFile').value; $('profNote').textContent = '';
     openEditor(profSaved, '저장된 양식입니다. 위에서 고른 샘플 파일에 적용한 미리보기입니다. 틀린 곳이 있으면 아래에 적어 주세요.');
     if (!profFileId) { $('profPreview').textContent = '미리볼 샘플 파일을 먼저 선택하세요.'; return; }
     $('profPreview').textContent = '저장된 양식으로 파일을 읽는 중...';
     api('/profile', { action: 'preview', file_id: profFileId, profile_json: JSON.stringify(profSaved) }).then((r) => {
-      $('profPreview').textContent = r.ok ? (r.preview || '') : '⚠ ' + (r.error || '미리보기를 만들지 못했습니다.');
+      if (r.ok) showPreview(r.preview); else $('profPreview').textContent = '⚠ ' + (r.error || '미리보기를 만들지 못했습니다.');
     });
   });
   $('profRefine').addEventListener('click', async () => {
     const ins = $('profInstr').value.trim(); const fid = $('profFile').value || profFileId;
     if (!ins) { toast('고칠 내용을 적어 주세요.'); return; }
-    if (!fid || !canManage()) { toast('샘플 파일을 선택하세요.'); return; }
-    const before = getCur(); profCur = before;
+    if (!fid || !canManage() || !isV2(profCur)) { toast('샘플 파일을 선택하세요.'); return; }
+    const before = profCur;
     const btn = $('profRefine'); btn.disabled = true; btn.textContent = '반영 중...';
     const r = await api('/profile', { action: 'analyze', file_id: fid, instruction: ins, current_profile: JSON.stringify(before) });
     btn.disabled = false; btn.textContent = '수정 요청 반영';
-    if (!r.ok || !r.profile) { $('profDiff').textContent = '⚠ ' + (r.error || '반영하지 못했습니다. 표현을 바꿔 다시 시도해 주세요.'); return; }
+    if (!r.ok || !isV2(r.profile)) { $('profDiff').textContent = '⚠ ' + (r.error || '반영하지 못했습니다. 표현을 바꿔 다시 시도해 주세요.'); return; }
     const lines = diffLines(before, r.profile);
-    setCur(r.profile); showDiff(lines); $('profInstr').value = '';
-    $('profPreview').textContent = r.preview || '';
-  });
-  $('profRefresh').addEventListener('click', async () => {
-    const fid = $('profFile').value || profFileId; if (!fid || !canManage()) { toast('미리볼 샘플 파일을 선택하세요.'); return; }
-    const mine = collectEditor();
-    const btn = $('profRefresh'); btn.disabled = true; btn.textContent = '확인 중...';
-    const r = await api('/profile', { action: 'preview', file_id: fid, profile_json: JSON.stringify(mine) });
-    btn.disabled = false; btn.textContent = '직접 고친 내용으로 미리보기';
-    if (r.ok) { const lines = diffLines(profCur, r.profile || mine); profCur = r.profile || mine; summarize(profCur); showDiff(lines); }
-    $('profPreview').textContent = r.ok ? (r.preview || '') : '⚠ ' + (r.error || '미리보기를 만들지 못했습니다.');
+    profCur = r.profile; showDiff(lines); $('profInstr').value = '';
+    showPreview(r.preview);
   });
   $('profSave').addEventListener('click', async () => {
-    if (!canManage() || $('profBox').hidden) return;
+    if (!canManage() || $('profBox').hidden || !isV2(profCur)) return;
     if (!confirm('이 양식을 저장할까요? 이후 AI가 이 양식대로 엑셀을 읽습니다.')) return;
     const btn = $('profSave'); btn.disabled = true;
-    const r = await api('/profile', { action: 'save', profile_json: JSON.stringify(getCur()) });
+    const r = await api('/profile', { action: 'save', profile_json: JSON.stringify(profCur) });
     btn.disabled = false;
     if (!r.ok) { toast(r.error || '저장하지 못했습니다.'); $('profWhat').textContent = '⚠ ' + (r.error || '저장하지 못했습니다.'); return; }
     toast('양식을 저장했습니다.'); $('profBox').hidden = true; $('profNote').textContent = ''; loadProfile();
