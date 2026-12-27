@@ -2232,7 +2232,7 @@ refreshTemplateSelect();
 /* ============ 로그인 / 내 드라이브 (프록시 /auth, /drive) ============ */
 (function () {
   'use strict';
-  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';                    // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
+  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';              // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
   const PROJECT_NUMBER = '578970727789';  // Google Cloud 프로젝트 번호
   const SKEY = 'airs.session.v1';
   const $ = (id) => document.getElementById(id);
@@ -2397,21 +2397,24 @@ refreshTemplateSelect();
   }
   function showDiff(lines, note, nProps) {
     const box = $('profDiff'); box.innerHTML = '';
-    const h = document.createElement('div'); h.style.fontWeight = '700';
-    h.textContent = lines.length ? '바뀐 부분' : (nProps ? '바로 반영된 부분은 없습니다. 아래 제안을 확인해 주세요.' : '바뀐 부분이 없습니다.');
-    box.append(h);
+    profHadLines = lines.length > 0;
+    if (lines.length || !nProps) {
+      const h = document.createElement('div'); h.style.fontWeight = '700';
+      h.textContent = lines.length ? (nProps ? '이미 반영된 부분' : '바뀐 부분') : '바뀐 부분이 없습니다.';
+      box.append(h);
+    }
     lines.forEach((t) => { const d = document.createElement('div'); d.textContent = '• ' + t; box.append(d); });
     if (note) { const d = document.createElement('div'); d.textContent = 'AI가 이렇게 답했어요: ' + note; box.append(d); }
     else if (!lines.length && !nProps) { const d = document.createElement('div'); d.textContent = '요청이 양식과 관계없거나 이해하지 못했을 수 있어요. 표현을 바꿔 다시 적어 보세요.'; box.append(d); }
   }
   const addDiffLine = (t) => { const d = document.createElement('div'); d.textContent = '• ' + t; $('profDiff').append(d); };
   /* AI가 제안한 구조 변경: 사용자가 [적용]을 눌러야 반영 */
-  let profProps = [];
+  let profProps = [], profHadLines = false;
   const PKINDS = ['remove_table', 'add_table', 'remove_column', 'add_column', 'set_key'];
   function renderProps() {
     const box = $('profProps'); box.innerHTML = '';
     if (!profProps.length) return;
-    const h = document.createElement('div'); h.style.fontWeight = '700'; h.textContent = 'AI가 이런 변경도 제안했어요. 원하는 것만 [적용]을 누르세요.'; box.append(h);
+    const h = document.createElement('div'); h.style.fontWeight = '700'; h.textContent = profHadLines ? 'AI가 이런 변경도 제안했어요. 맞는 것만 [적용]을 눌러 주세요. (누르기 전에는 양식이 바뀌지 않습니다)' : 'AI가 요청을 이렇게 이해했어요. 맞으면 [적용]을 눌러 주세요. (누르기 전에는 양식이 바뀌지 않습니다)'; box.append(h);
     profProps.forEach((p) => {
       const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0;flex-wrap:wrap';
       const t = document.createElement('span'); t.textContent = '• ' + p.label; t.style.flex = '1 1 260px';
