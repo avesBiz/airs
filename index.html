@@ -783,6 +783,10 @@
             <div class="prof-sum" id="profProps"></div>
             <div class="drv-row"><button class="btn" id="profSave" type="button">이 양식으로 저장</button></div>
           </div>
+          <div class="prof-h" style="margin-top:18px">업무 규칙 설명 <span class="hint" id="rulesState"></span></div>
+          <p class="hint">우리 회사만의 계산 방법이나 읽는 규칙을 한 줄에 하나씩 적어 두면 AI Chat이 답할 때 이 규칙을 따릅니다. 양식을 먼저 한 번 저장해야 규칙을 저장할 수 있어요.</p>
+          <textarea id="rulesText" rows="5" maxlength="3000" placeholder="예)&#10;생산수량 = 양품 + 불량&#10;가동율 = 가동시간 / 가용시간&#10;PRJ-C, PRJ-D는 LH/RH를 같은 시간대에 입력하므로 시간은 절반으로 계산"></textarea>
+          <div class="drv-row"><button class="btn small" id="rulesSave" type="button">업무 규칙 저장</button><span class="hint" id="rulesCount"></span></div>
         </section>
       </section>
 
@@ -2456,6 +2460,15 @@ refreshTemplateSelect();
   }
   function showPreview(text) { $('profPreview').textContent = text || ''; if (profCur) summarize(profCur, text); }
   function openEditor(pr, what) { profCur = pr; profProps = []; renderProps(); $('profWhat').textContent = what; $('profDiff').innerHTML = ''; $('profInstr').value = ''; $('profPreview').textContent = '아직 미리보기가 없습니다.'; summarize(pr, ''); $('profBox').hidden = false; }
+  let rulesDirty = false;
+  function rulesCount() { const n = $('rulesText').value.length; $('rulesCount').textContent = n + ' / 3000자'; }
+  $('rulesText').addEventListener('input', () => { rulesDirty = true; rulesCount(); });
+  $('rulesSave').addEventListener('click', async () => {
+    const b = $('rulesSave'); b.disabled = true; b.textContent = '저장 중...';
+    const r = await api('/profile', { action: 'save', mode: 'rules', rules_text: $('rulesText').value });
+    b.disabled = false; b.textContent = '업무 규칙 저장';
+    if (r && r.ok) { rulesDirty = false; toast('업무 규칙을 저장했습니다.'); loadProfile(); } else toast((r && r.error) || '저장하지 못했습니다.');
+  });
   let profSeq = 0;
   async function loadProfile() {
     const my = ++profSeq;
@@ -2466,6 +2479,7 @@ refreshTemplateSelect();
     if (my !== profSeq) return;
     profSaved = g.ok && g.configured && g.profile ? g.profile : null;
     $('profEditSaved').hidden = !profSaved;
+    if (g.ok && !rulesDirty) { $('rulesText').value = g.rules_text || ''; rulesCount(); $('rulesState').textContent = g.rules_text ? '(저장됨)' : '(저장된 규칙 없음 · 기본 규칙 사용)'; }
     $('profState').textContent = g.ok ? (g.configured ? '(저장됨' + (g.updated_at ? ' · ' + profFmt(g.updated_at) : '') + (profSaved && !isV2(profSaved) ? ' · 이전 방식' : '') + ')' : '(저장된 양식 없음 · 기본 양식 사용)') : '';
     const items = [], seen = new Set();
     const push = (id, name, mod) => { if (!id || seen.has(id)) return; seen.add(id); items.push({ id, name, mod }); };
