@@ -768,6 +768,7 @@
           <div class="drv-row">
             <button class="btn" id="profAnalyze" type="button">양식 분석</button>
             <button class="btn small ghost" id="profEditSaved" type="button" hidden>저장된 양식 수정</button>
+            <button class="btn small ghost" id="profDelSaved" type="button" hidden>저장된 양식 삭제</button>
           </div>
           <p class="hint" id="profNote"></p>
           <div class="prof-box" id="profBox" hidden>
@@ -2477,7 +2478,7 @@ refreshTemplateSelect();
     const g = await api('/profile', { action: 'get' });
     if (my !== profSeq) return;
     profSaved = g.ok && g.configured && isV2(g.profile) ? g.profile : null;
-    $('profEditSaved').hidden = !profSaved;
+    $('profEditSaved').hidden = !profSaved; $('profDelSaved').hidden = !profSaved;
     if (g.ok && !rulesDirty) { $('rulesText').value = g.rules_text || ''; rulesCount(); $('rulesState').textContent = g.rules_text ? '(저장됨)' : '(저장된 규칙 없음 · 기본 규칙 사용)'; }
     $('profState').textContent = g.ok ? (profSaved ? '(저장됨' + (g.updated_at ? ' · ' + profFmt(g.updated_at) : '') + ')' : '(저장된 양식 없음 · 양식을 저장해야 AI가 파일을 읽을 수 있어요)') : '';
     const items = [], seen = new Set();
@@ -2507,6 +2508,14 @@ refreshTemplateSelect();
     profFileId = fid; $('profNote').textContent = '';
     openEditor(r.profile, 'AI가 제안한 양식입니다. 미리보기를 확인하고, 틀린 곳이 있으면 아래에 적어 주세요.');
     showPreview(r.preview);
+  });
+  $('profDelSaved').addEventListener('click', async () => {
+    if (!profSaved) return;
+    if (!confirm('저장된 양식을 삭제할까요?\n\n삭제하면 새 양식을 저장하기 전까지 AI Chat이 파일을 읽을 수 없습니다. 업무 규칙 설명은 그대로 남습니다.')) return;
+    const b = $('profDelSaved'); b.disabled = true; b.textContent = '삭제 중...';
+    const r = await api('/profile', { action: 'save', mode: 'delete' });
+    b.disabled = false; b.textContent = '저장된 양식 삭제';
+    if (r && r.ok) { $('profBox').hidden = true; $('profNote').textContent = ''; profCur = null; profSaved = null; toast('저장된 양식을 삭제했습니다.'); loadProfile(); } else toast((r && r.error) || '삭제하지 못했습니다.');
   });
   $('profEditSaved').addEventListener('click', () => {
     if (!profSaved) return;
