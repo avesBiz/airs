@@ -2407,7 +2407,13 @@ refreshTemplateSelect();
     if (note) { const d = document.createElement('div'); d.textContent = 'AI가 이렇게 답했어요: ' + note; box.append(d); }
     else if (!lines.length && !nProps) { const d = document.createElement('div'); d.textContent = '요청이 양식과 관계없거나 이해하지 못했을 수 있어요. 표현을 바꿔 다시 적어 보세요.'; box.append(d); }
   }
-  const addDiffLine = (t) => { const d = document.createElement('div'); d.textContent = '• ' + t; $('profDiff').append(d); };
+  const addDiffLine = (t) => {
+    const box = $('profDiff'); let ap = $('profApplied');
+    if (!ap) { ap = document.createElement('div'); ap.id = 'profApplied'; ap.style.marginTop = '6px'; const h = document.createElement('div'); h.style.fontWeight = '700'; h.textContent = '적용한 내용'; ap.append(h); box.append(ap); }
+    let nt = $('profAppliedNote'); if (nt) nt.remove();
+    const d = document.createElement('div'); d.textContent = '• ' + t; ap.append(d);
+    nt = document.createElement('div'); nt.id = 'profAppliedNote'; nt.style.cssText = 'margin-top:4px;font-weight:700'; nt.textContent = '▲ 위의 "AI가 이해한 내용"과 미리보기가 바뀌었습니다. 다시 확인해 주세요.'; ap.append(nt);
+  };
   /* AI가 제안한 구조 변경: 사용자가 [적용]을 눌러야 반영 */
   let profProps = [], profHadLines = false;
   const PKINDS = ['remove_table', 'add_table', 'remove_column', 'add_column', 'set_key'];
@@ -2446,7 +2452,7 @@ refreshTemplateSelect();
     if (!r.ok || !isV2(r.profile)) { btn.disabled = false; btn.textContent = '적용'; toast(r.error || '적용하지 못했습니다.'); return; }
     profCur = r.profile;
     profProps = profProps.filter((x) => x !== p && !(p.kind === 'remove_table' && x.table === p.table));
-    showPreview(r.preview); renderProps(); addDiffLine('적용함: ' + p.label);
+    showPreview(r.preview); renderProps(); addDiffLine(p.label); toast('적용했습니다. 위쪽 내용을 다시 확인해 주세요.');
   }
   function showPreview(text) { $('profPreview').textContent = text || ''; if (profCur) summarize(profCur, text); }
   function openEditor(pr, what) { profCur = pr; profProps = []; renderProps(); $('profWhat').textContent = what; $('profDiff').innerHTML = ''; $('profInstr').value = ''; $('profPreview').textContent = '아직 미리보기가 없습니다.'; summarize(pr, ''); $('profBox').hidden = false; }
