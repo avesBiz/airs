@@ -757,7 +757,8 @@
           <div class="prof-sum" id="shareResult"></div>
         </section>
         <section class="card" id="profCard" hidden>
-          <h2>양식 설정 <span class="hint" id="profState"></span></h2>
+          <h2><span id="profTitle">양식 설정</span> <span class="hint" id="profState"></span></h2>
+          <div id="profFormat">
           <p class="hint">AI가 읽을 엑셀 파일이 어떤 내용인지 간단히 적고 샘플 파일을 고른 뒤 "양식 분석"을 누르세요. AI가 파일을 보고 읽는 방법(표)을 만들어 줍니다. 미리보기를 보고 틀린 곳은 말로 고친 뒤 저장하세요. 합계·비율 같은 계산은 저장된 표의 원본 숫자를 바탕으로 합니다.</p>
           <div class="drv-row">
             <select id="profFile" style="max-width:340px"></select>
@@ -784,8 +785,9 @@
             <div class="prof-sum" id="profProps"></div>
             <div class="drv-row"><button class="btn" id="profSave" type="button">이 양식으로 저장</button></div>
           </div>
+          </div>
           <div class="prof-h" style="margin-top:18px">업무 규칙 설명 <span class="hint" id="rulesState"></span></div>
-          <p class="hint">우리 회사만의 계산 방법이나 읽는 규칙을 한 줄에 하나씩 적어 두면 AI Chat이 답할 때 이 규칙을 따릅니다. 양식을 먼저 한 번 저장해야 규칙을 저장할 수 있어요.</p>
+          <p class="hint">우리 회사만의 계산 방법이나 읽는 규칙을 한 줄에 하나씩 적어 두면 AI Chat이 답할 때 이 규칙을 따릅니다. 평소 쓰는 말로 적으면 됩니다.</p>
           <textarea id="rulesText" rows="5" maxlength="3000" placeholder="예)&#10;생산수량 = 양품 + 불량&#10;가동율 = 가동시간 / 가용시간&#10;PRJ-C, PRJ-D는 LH/RH를 같은 시간대에 입력하므로 시간은 절반으로 계산"></textarea>
           <div class="drv-row"><button class="btn small" id="rulesSave" type="button">업무 규칙 저장</button><span class="hint" id="rulesCount"></span></div>
         </section>
@@ -2460,6 +2462,7 @@ refreshTemplateSelect();
   }
   function showPreview(text) { $('profPreview').textContent = text || ''; if (profCur) summarize(profCur, text); }
   function openEditor(pr, what) { profCur = pr; profProps = []; renderProps(); $('profWhat').textContent = what; $('profDiff').innerHTML = ''; $('profInstr').value = ''; $('profPreview').textContent = '아직 미리보기가 없습니다.'; summarize(pr, ''); $('profBox').hidden = false; }
+  const PROFILE_ENABLED = !!(window.AIRS_FLAGS && window.AIRS_FLAGS.profile); // 양식(표 정의) 기능 스위치. 지금은 꺼 둠
   let rulesDirty = false;
   function rulesCount() { const n = $('rulesText').value.length; $('rulesCount').textContent = n + ' / 3000자'; }
   $('rulesText').addEventListener('input', () => { rulesDirty = true; rulesCount(); });
@@ -2475,8 +2478,14 @@ refreshTemplateSelect();
     const card = $('profCard');
     if (!canManage()) { card.hidden = true; return; }
     card.hidden = false;
+    $('profFormat').hidden = !PROFILE_ENABLED; $('profTitle').textContent = PROFILE_ENABLED ? '양식 설정' : '업무 규칙';
     const g = await api('/profile', { action: 'get' });
     if (my !== profSeq) return;
+    if (!PROFILE_ENABLED) {
+      if (g.ok && !rulesDirty) { $('rulesText').value = g.rules_text || ''; rulesCount(); $('rulesState').textContent = g.rules_text ? '(저장됨)' : '(저장된 규칙 없음)'; }
+      $('profState').textContent = '';
+      return;
+    }
     profSaved = g.ok && g.configured && isV2(g.profile) ? g.profile : null;
     $('profEditSaved').hidden = !profSaved; $('profDelSaved').hidden = !profSaved;
     if (g.ok && !rulesDirty) { $('rulesText').value = g.rules_text || ''; rulesCount(); $('rulesState').textContent = g.rules_text ? '(저장됨)' : '(저장된 규칙 없음 · 기본 규칙 사용)'; }
@@ -2511,11 +2520,11 @@ refreshTemplateSelect();
   });
   $('profDelSaved').addEventListener('click', async () => {
     if (!profSaved) return;
-    if (!confirm('저장된 양식을 삭제할까요?\n\n삭제하면 새 양식을 저장하기 전까지 AI Chat이 파일을 읽을 수 없습니다. 업무 규칙 설명은 그대로 남습니다.')) return;
+    if (!confirm('저장된 양식을 삭제할까요?\n\n삭제하면 업무 규칙 설명도 함께 삭제되고, 새 양식을 저장하기 전까지 AI Chat이 파일을 읽을 수 없습니다.')) return;
     const b = $('profDelSaved'); b.disabled = true; b.textContent = '삭제 중...';
     const r = await api('/profile', { action: 'save', mode: 'delete' });
     b.disabled = false; b.textContent = '저장된 양식 삭제';
-    if (r && r.ok) { $('profBox').hidden = true; $('profNote').textContent = ''; profCur = null; profSaved = null; toast('저장된 양식을 삭제했습니다.'); loadProfile(); } else toast((r && r.error) || '삭제하지 못했습니다.');
+    if (r && r.ok) { $('profBox').hidden = true; $('profNote').textContent = ''; profCur = null; profSaved = null; rulesDirty = false; $('rulesText').value = ''; toast('저장된 양식을 삭제했습니다.'); loadProfile(); } else toast((r && r.error) || '삭제하지 못했습니다.');
   });
   $('profEditSaved').addEventListener('click', () => {
     if (!profSaved) return;
