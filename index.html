@@ -175,6 +175,9 @@
   .conv-item .cd:hover { color: var(--bad); }
   .conv-empty { font-size: 12.5px; color: var(--muted); padding: 6px 4px; }
   @media (max-width: 760px) { .chat-wrap { grid-template-columns: minmax(0, 1fr); gap: 12px; } .splitter { display: none; } .conv-list { max-height: 140px; } .chat.big { height: 50vh; } }
+  .chat-src { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 12.5px; color: #5a6788; }
+  .chat-src .it { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 3px 8px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3b4556; }
+  .chat-src .lk { border: 0; background: none; color: var(--primary); cursor: pointer; font-size: 12.5px; padding: 0 2px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .chips button { border: 1px solid var(--line); background: #f7f8fb; border-radius: 16px; padding: 6px 12px; font-size: 12.5px; color: #3b4556; cursor: pointer; }
   .chips button:hover { background: var(--primary-soft); color: var(--primary); }
@@ -543,7 +546,7 @@
             <div class="panel">
               <header><h2>AI Chat</h2><span><button class="link chatNew" type="button" style="color:var(--primary)">새 대화</button> <button class="link" data-go="chat" type="button">크게 보기 ›</button></span></header>
               <div class="chat" data-chatlog>
-                <div class="msg ai">안녕하세요. 생산 실적 엑셀 데이터를 분석해 드립니다. 예: "이번 달 불량률이 가장 높은 날은?", "프로젝트별 가동율 비교해줘"</div>
+                <div class="msg ai">안녕하세요. 연결된 자료를 읽고 분석해 드립니다. 예: "어떤 자료가 연결되어 있어?", "이번 달 합계를 항목별로 보여줘"</div>
               </div>
               <form class="chat-in" data-chatform><input type="text" placeholder="메시지를 입력하세요..." autocomplete="off"><button class="send" aria-label="보내기"><svg class="i" style="width:17px;height:17px"><use href="#i-send"/></svg></button></form>
             </div>
@@ -795,7 +798,7 @@
 
       <!-- ========== AI Chat ========== -->
       <section id="view-chat" data-title="AI Chat" hidden>
-        <div class="page-h"><div><h1>AI Chat</h1><p>생산 실적 엑셀 데이터를 분석해 답하고, 일반 질문에도 답합니다.</p></div></div>
+        <div class="page-h"><div><h1>AI Chat</h1><p>연결된 자료를 읽고 분석해 답하고, 일반 질문에도 답합니다.</p></div></div>
         <div class="chat-wrap">
           <aside class="panel conv-side">
             <button class="btn chatNew" type="button">+ 새 대화</button>
@@ -804,11 +807,12 @@
           </aside>
           <div class="splitter" id="convSplit" role="separator" aria-orientation="vertical" aria-label="목록 너비 조절 (좌우 방향키, 더블클릭으로 초기화)" tabindex="0"></div>
           <section class="panel">
+            <div class="chat-src" id="chatSrc" aria-live="polite"></div>
             <div class="chips">
-              <button type="button" data-ask="오늘 생산량과 불량률 알려줘">오늘 생산량과 불량률</button>
-              <button type="button" data-ask="프로젝트별 가동율을 비교해줘">프로젝트별 가동율 비교</button>
-              <button type="button" data-ask="불량률이 가장 높은 날은 언제야?">불량률 가장 높은 날</button>
-              <button type="button" data-ask="Loss가 가장 많은 프로젝트와 원인은?">Loss 많은 프로젝트</button>
+              <button type="button" data-ask="어떤 자료가 연결되어 있고, 각각 어떤 내용이 들어 있어?">연결된 자료 설명</button>
+              <button type="button" data-ask="이번 달 데이터의 주요 합계를 항목별로 보여줘">이번 달 주요 합계</button>
+              <button type="button" data-ask="가장 큰 값을 보인 날이나 항목은 어디야?">가장 큰 값</button>
+              <button type="button" data-ask="지난달과 이번 달을 비교해줘">지난달과 비교</button>
             </div>
             <div class="chat big" data-chatlog></div>
             <form class="chat-in" data-chatform><input type="text" placeholder="메시지를 입력하세요..." autocomplete="off"><button class="send" aria-label="보내기"><svg class="i" style="width:17px;height:17px"><use href="#i-send"/></svg></button></form>
@@ -1466,7 +1470,7 @@ refreshTemplateSelect();
   document.querySelector('#today span').textContent = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
   /* ---- AI Chat: 엑셀 데이터를 AI가 분석해 답합니다 (프록시 /chat). 여러 대화를 목록으로 관리하고, 대시보드 패널과 메뉴 화면이 같은 대화를 보여 줍니다 ---- */
-  const CHAT_GREETING = '안녕하세요. 생산 실적 엑셀 데이터를 분석해 드립니다. 예: "이번 달 불량률이 가장 높은 날은?", "프로젝트별 가동율 비교해줘"';
+  const CHAT_GREETING = '안녕하세요. 연결된 자료를 읽고 분석해 드립니다. 예: "어떤 자료가 연결되어 있어?", "이번 달 합계를 항목별로 보여줘"';
   const CHAT_KEY = 'airs.chat.v1', CHAT_MAX_CONV = 30, CHAT_MAX_MSG = 60;
   let convs = [], activeId = null;
   try { const sv = JSON.parse(localStorage.getItem(CHAT_KEY) || 'null'); if (sv && Array.isArray(sv.convs)) { convs = sv.convs.filter((c) => c && c.id && Array.isArray(c.msgs)); activeId = sv.activeId; } } catch (e) { /* 저장소 사용 불가 */ }
@@ -2239,7 +2243,7 @@ refreshTemplateSelect();
 /* ============ 로그인 / 내 드라이브 (프록시 /auth, /drive) ============ */
 (function () {
   'use strict';
-  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';               // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
+  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';              // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
   const PROJECT_NUMBER = '578970727789';  // Google Cloud 프로젝트 번호
   const SKEY = 'airs.session.v1';
   const $ = (id) => document.getElementById(id);
@@ -2346,6 +2350,18 @@ refreshTemplateSelect();
     });
     if (!link.files.length) { const e = document.createElement('p'); e.className = 'hint'; e.textContent = !mg ? (c ? '대표 계정이 선택한 항목이 없습니다.' : '대표 계정이 아직 Google Drive를 연결하지 않았습니다.') : (c ? '선택한 항목이 없습니다. "파일·폴더 선택"을 눌러 추가하세요.' : '먼저 Google Drive를 연결하세요.'); box.append(e); }
     $('drvCount').textContent = link.files.length ? '(' + link.files.length + '개)' : '';
+    renderChatSrc();
+  }
+  function renderChatSrc() {
+    const box = $('chatSrc'); if (!box) return; box.innerHTML = '';
+    const lb = document.createElement('span'); lb.textContent = '연결된 자료:'; box.append(lb);
+    if (!link.connected || !link.files.length) {
+      const t = document.createElement('span'); t.textContent = link.connected ? '선택된 파일·폴더가 없습니다.' : '아직 연결된 자료가 없습니다.'; box.append(t);
+    } else {
+      link.files.slice(0, 8).forEach((f) => { const i = document.createElement('span'); i.className = 'it'; i.textContent = (f.mimeType === 'application/vnd.google-apps.folder' ? '📁 ' : '📄 ') + (f.name || f.id); i.title = f.name || f.id; box.append(i); });
+      if (link.files.length > 8) { const m = document.createElement('span'); m.textContent = '외 ' + (link.files.length - 8) + '개'; box.append(m); }
+    }
+    const a = document.createElement('button'); a.type = 'button'; a.className = 'lk'; a.dataset.go = 'drive'; a.textContent = canManage() ? '관리 ›' : '자세히 ›'; box.append(a);
   }
 
   /* ---- 양식 설정 (대표/관리자) ---- */
