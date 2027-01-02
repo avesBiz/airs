@@ -175,6 +175,9 @@
   .conv-item .cd:hover { color: var(--bad); }
   .conv-empty { font-size: 12.5px; color: var(--muted); padding: 6px 4px; }
   @media (max-width: 760px) { .chat-wrap { grid-template-columns: minmax(0, 1fr); gap: 12px; } .splitter { display: none; } .conv-list { max-height: 140px; } .chat.big { height: 50vh; } }
+  .web-st { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #eef0f6; color: #5a6788; white-space: nowrap; }
+  .web-st.ok { background: #e3f6ec; color: #1f7a4d; }
+  .web-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .chat-src { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 12.5px; color: #5a6788; }
   .chat-src .it { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 3px 8px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3b4556; }
   .chat-src .lk { border: 0; background: none; color: var(--primary); cursor: pointer; font-size: 12.5px; padding: 0 2px; }
@@ -748,6 +751,18 @@
           <h2>AI가 읽을 수 있는 항목 <span class="hint" id="drvCount"></span></h2>
           <div class="drv-files" id="drvFiles"></div>
           <p class="hint">여기에 추가한 항목만 AI가 읽을 수 있습니다. Google 권한 정책상 선택하지 않은 파일은 볼 수 없습니다.</p>
+        </section>
+        <section class="card" id="webCard">
+          <h2>사이트 로그인 연결 <span class="hint" id="webCount"></span></h2>
+          <p class="hint">로그인이 필요한 사이트(예: 메일, 업무 포털)를 연결해 두면 AI Chat이 <b>내 로그인 상태로 그 사이트의 화면을 읽어</b> 답합니다. 읽기만 하며 입력·삭제는 하지 않습니다. 비밀번호는 AIRS가 받거나 저장하지 않고, 사이트 화면에서 직접 입력합니다. 연결은 본인 것만 보이고 본인만 사용할 수 있습니다.</p>
+          <div class="drv-files" id="webList"></div>
+          <div class="prof-h">새 사이트 연결</div>
+          <div class="drv-row">
+            <input type="text" id="webName" maxlength="30" placeholder="사이트 이름 (예: 업무 메일)" style="max-width:220px">
+            <input type="text" id="webUrl" maxlength="500" placeholder="로그인 화면 주소 (https://…)" style="max-width:380px">
+            <button class="btn small" id="webAdd" type="button">추가</button>
+          </div>
+          <p class="hint" id="webNote"></p>
         </section>
         <section class="card" id="shareCard" hidden>
           <h2>폴더 공유 안내</h2>
@@ -2243,7 +2258,7 @@ refreshTemplateSelect();
 /* ============ 로그인 / 내 드라이브 (프록시 /auth, /drive) ============ */
 (function () {
   'use strict';
-  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';              // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
+  const PICKER_API_KEY = 'AIzaSyD-lgOduKKKqD8u3qwLEoZk6OhDJbPTZlI';                  // ← Google Cloud '사용자 인증 정보'에서 만든 API 키(Picker 전용, 리퍼러 제한)를 넣으세요.
   const PROJECT_NUMBER = '578970727789';  // Google Cloud 프로젝트 번호
   const SKEY = 'airs.session.v1';
   const $ = (id) => document.getElementById(id);
@@ -2610,9 +2625,71 @@ refreshTemplateSelect();
     const r = await api('/drive', { action: 'status' });
     if (r.ok) link = { connected: !!r.connected, expired: !!r.expired, google_email: r.google_email || '', files: Array.isArray(r.files) ? r.files : [] };
     else $('drvState').textContent = r.error || '상태를 가져오지 못했습니다.';
-    if (r.ok) { renderDrive(); loadProfile(); loadShare(); }
+    if (r.ok) { renderDrive(); loadProfile(); loadShare(); loadWeb(); }
   }
   const toast = (m) => { if (window.__toast) window.__toast(m); };
+  /* ---- 사이트 로그인 연결 (사용자별) ---- */
+  let webItems = [];
+  const webLogging = new Set();
+  const webNote = (t) => { $('webNote').textContent = t || ''; };
+  function renderWeb() {
+    const box = $('webList'); box.innerHTML = '';
+    webItems.forEach((it) => {
+      const row = document.createElement('div'); row.className = 'drv-file web-row';
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = '🌐 ' + it.site; nm.title = it.start_url || it.domain;
+      const dm = document.createElement('span'); dm.className = 'tp'; dm.textContent = it.domain;
+      const st = document.createElement('span'); st.className = 'web-st' + (it.status === 'ready' ? ' ok' : ''); st.textContent = webLogging.has(it.site) ? '로그인 진행 중' : it.status === 'ready' ? '연결됨' : '로그인 필요';
+      row.append(nm, dm, st);
+      const mk = (label, act, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small ' + (cls || 'ghost'); b.textContent = label; b.dataset.act = act; b.dataset.site = it.site; return b; };
+      if (webLogging.has(it.site)) row.append(mk('로그인 완료', 'done', ''));
+      row.append(mk(it.status === 'ready' ? '다시 로그인' : '로그인', 'start', webLogging.has(it.site) ? 'ghost' : (it.status === 'ready' ? 'ghost' : '')));
+      row.append(mk('삭제', 'del', 'ghost danger'));
+      box.append(row);
+    });
+    if (!webItems.length) { const e = document.createElement('p'); e.className = 'hint'; e.textContent = '연결된 사이트가 없습니다. 아래에서 추가하세요.'; box.append(e); }
+    $('webCount').textContent = webItems.length ? '(' + webItems.length + '개)' : '';
+  }
+  async function loadWeb() {
+    const r = await api('/web', { action: 'list' });
+    if (r.ok) { webItems = Array.isArray(r.items) ? r.items : []; renderWeb(); webNote(''); }
+    else webNote(r.error || '연결 목록을 불러오지 못했습니다.');
+  }
+  $('webAdd').addEventListener('click', async () => {
+    const name = $('webName').value.trim(), url = $('webUrl').value.trim();
+    if (!name || !url) { webNote('사이트 이름과 주소를 모두 입력해 주세요.'); return; }
+    $('webAdd').disabled = true;
+    const r = await api('/web', { action: 'add', site_label: name, start_url: url });
+    $('webAdd').disabled = false;
+    if (!r.ok) { webNote(r.error || '추가하지 못했습니다.'); return; }
+    $('webName').value = ''; $('webUrl').value = '';
+    webNote('추가했습니다. 목록의 "로그인"을 눌러 사이트에 로그인하세요.');
+    loadWeb();
+  });
+  $('webList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const site = b.dataset.site, act = b.dataset.act;
+    b.disabled = true;
+    try {
+      if (act === 'start') {
+        const w = window.open('about:blank', '_blank');
+        const r = await api('/web', { action: 'login_start', site_label: site });
+        if (!r.ok || !/^https:\/\//.test(String(r.live_url || ''))) { if (w) w.close(); webNote(r.error || '로그인 화면을 열지 못했습니다.'); return; }
+        if (w) { try { w.opener = null; } catch (x) { /* 무시 */ } w.location.href = r.live_url; webNote('새 창에서 사이트에 로그인한 뒤, 이 화면으로 돌아와 "로그인 완료"를 눌러 주세요. (' + (r.minutes || 10) + '분 안에)'); }
+        else webNote('팝업이 차단되었습니다. 브라우저에서 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.');
+        if (w) { webLogging.add(site); renderWeb(); }
+      } else if (act === 'done') {
+        const r = await api('/web', { action: 'login_done', site_label: site });
+        if (!r.ok) { webNote(r.error || '로그인 상태를 저장하지 못했습니다.'); return; }
+        webLogging.delete(site); webNote('로그인 상태를 저장했습니다. 이제 AI Chat에서 이 사이트를 읽을 수 있습니다.'); toast('로그인 상태를 저장했습니다.'); await loadWeb();
+      } else if (act === 'del') {
+        if (!confirm('"' + site + '" 연결을 삭제할까요? 저장된 연결 정보가 지워지며, 다시 쓰려면 새로 연결해야 합니다.')) return;
+        const r = await api('/web', { action: 'delete', site_label: site });
+        if (!r.ok) { webNote(r.error || '삭제하지 못했습니다.'); return; }
+        webLogging.delete(site); webNote('삭제했습니다.'); await loadWeb();
+      }
+    } finally { b.disabled = false; }
+  });
+
   async function startConnect() {
     if (!canManage()) { toast('대표 계정만 변경할 수 있습니다.'); return; }
     const r = await api('/drive', { action: 'connect_start' });
